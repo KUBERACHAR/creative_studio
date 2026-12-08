@@ -34,7 +34,7 @@ export default function LoginForm({ initialMode = "login" }: { initialMode?: "lo
       </div>
       <form className="auth-card" onSubmit={submit}>
         <div className="brand big">
-          <span className="mark" aria-hidden /> Creative Agent
+          <span className="mark" aria-hidden /> Creative Studio
         </div>
         <p className="muted">Describe what you want to make. The agent plans it, asks when it needs to, and renders the results right in the chat.</p>
         <div className="tabs">

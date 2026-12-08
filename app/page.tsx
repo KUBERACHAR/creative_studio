@@ -43,7 +43,7 @@ export default async function Landing() {
       <header className="lp-nav">
         <Link href="/" className="lp-brand">
           <span className="lp-mark" aria-hidden />
-          Creative Agent
+          Creative Studio
         </Link>
         <nav className="lp-links">
           <a href="#create">Create</a>
@@ -189,7 +189,7 @@ export default async function Landing() {
       </main>
 
       <footer className="lp-footer">
-        <span className="lp-brand small"><span className="lp-mark" aria-hidden /> Creative Agent</span>
+        <span className="lp-brand small"><span className="lp-mark" aria-hidden /> Creative Studio</span>
         <span className="muted">Generations run on fal.ai and may incur costs.</span>
         <span className="muted">© {new Date().getFullYear()}</span>
       </footer>

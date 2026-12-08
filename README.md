@@ -1,4 +1,4 @@
-# AI Creative Agent
+# Creative Studio
 
 A conversational, agentic creative studio built on the **fal Agent SDK**
 (`@fal-ai/client@1.11.0-alpha.4`). Describe a creative goal in plain language. The agent

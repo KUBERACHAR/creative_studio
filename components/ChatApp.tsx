@@ -334,7 +334,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
       </div>
       <aside className="sidebar">
         <a href="/" className="brand" title="Home">
-          <span className="mark" aria-hidden /> Creative Agent
+          <span className="mark" aria-hidden /> Creative Studio
         </a>
         <button className="primary block" onClick={() => loadConversation(null)}>＋ New chat</button>
 

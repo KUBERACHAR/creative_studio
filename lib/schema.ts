@@ -1,5 +1,5 @@
 /**
- * SQLite schema for the AI Creative Agent.
+ * SQLite schema for the AI Creative Studio.
  *
  * Applied idempotently on first database access (see lib/db.ts).
  * Every user-owned row carries user_id (directly or via its conversation) so

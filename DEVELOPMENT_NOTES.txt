@@ -1,5 +1,5 @@
 Go through the ai_creative_agent_specification.md and create a specified software with included requirements and in a txt file include how it is developed, how database is designed, where is the data is stored================================================================================
- AI CREATIVE AGENT: DEVELOPMENT, DATABASE DESIGN AND DATA STORAGE
+ CREATIVE STUDIO: DEVELOPMENT, DATABASE DESIGN AND DATA STORAGE
 ================================================================================
 
 Project folder : Gostudio/ai-creative-agent
