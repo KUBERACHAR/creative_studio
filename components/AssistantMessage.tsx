@@ -48,7 +48,7 @@ export default function AssistantMessage({ message, assets, streaming, error, on
   if (!s) {
     return (
       <div className="msg assistant">
-        <div className="avatar">◆</div>
+        <div className="avatar"><span className="mark sm" aria-hidden /></div>
         <div className="msg-body">
           {message.status === "failed" ? (
             <div className="error-box">
@@ -70,7 +70,7 @@ export default function AssistantMessage({ message, assets, streaming, error, on
 
   return (
     <div className="msg assistant">
-      <div className="avatar">◆</div>
+      <div className="avatar"><span className="mark sm" aria-hidden /></div>
       <div className="msg-body">
         {activities.length > 0 && <Activities items={activities} live={!settled} />}
 

@@ -27,9 +27,14 @@ export default function LoginForm({ initialMode = "login" }: { initialMode?: "lo
 
   return (
     <main className="auth">
+      <div className="app-bg" aria-hidden>
+        <span className="blob b1" />
+        <span className="blob b2" />
+        <span className="blob b3" />
+      </div>
       <form className="auth-card" onSubmit={submit}>
         <div className="brand big">
-          <span className="logo">◆</span> Creative Agent
+          <span className="mark" aria-hidden /> Creative Agent
         </div>
         <p className="muted">Describe what you want to make. The agent plans it, asks when it needs to, and renders the results right in the chat.</p>
         <div className="tabs">

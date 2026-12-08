@@ -327,10 +327,15 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
   return (
     <div className={`app ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <div className="app-bg" aria-hidden>
+        <span className="blob b1" />
+        <span className="blob b2" />
+        <span className="blob b3" />
+      </div>
       <aside className="sidebar">
-        <div className="brand">
-          <span className="logo">◆</span> Creative Agent
-        </div>
+        <a href="/" className="brand" title="Home">
+          <span className="mark" aria-hidden /> Creative Agent
+        </a>
         <button className="primary block" onClick={() => loadConversation(null)}>＋ New chat</button>
 
         <div className="section-title">History</div>
@@ -400,8 +405,9 @@ export default function ChatApp({ user, initialConversationId }: Props) {
           {loading && <div className="muted center pad">Loading…</div>}
           {!loading && messages.length === 0 && (
             <div className="empty">
-              <div className="logo huge">◆</div>
-              <h1>What do you want to create?</h1>
+              <div className="hero-orb" aria-hidden />
+              <span className="eyebrow">AI creative studio</span>
+              <h1>What do you want to <span className="grad-text">create?</span></h1>
               <p className="muted">Images, video, music, voice and 3D — describe it and the agent will plan, ask, and generate.</p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s) => (
