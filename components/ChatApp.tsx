@@ -162,7 +162,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
       setErrors({});
       setActiveId(id);
       setSidebarOpen(false);
-      window.history.replaceState(null, "", id ? `/?c=${id}` : "/");
+      window.history.replaceState(null, "", id ? `/studio?c=${id}` : "/studio");
       if (!id) {
         setMessages([]);
         setAssets({});
@@ -217,7 +217,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
       if (isNew) {
         activeRef.current = e.conversation.id;
         setActiveId(e.conversation.id);
-        window.history.replaceState(null, "", `/?c=${e.conversation.id}`);
+        window.history.replaceState(null, "", `/studio?c=${e.conversation.id}`);
         setConversations((cs) => [{ id: e.conversation.id, title: e.conversation.title, updatedAt: Date.now() }, ...cs.filter((c) => c.id !== e.conversation.id)]);
       }
       const placeholder: ChatMessage = {
@@ -319,7 +319,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+    window.location.href = "/";
   }
 
   const running = messages.find((m) => m.role === "assistant" && m.status !== "failed" && !isSettled(m.snapshot) && (streaming.has(m.id) || m.responseId));

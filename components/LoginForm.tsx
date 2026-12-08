@@ -1,8 +1,9 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 
-export default function LoginForm() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+export default function LoginForm({ initialMode = "login" }: { initialMode?: "login" | "signup" }) {
+  const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +22,7 @@ export default function LoginForm() {
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "Something went wrong");
-    window.location.href = "/";
+    window.location.href = "/studio";
   }
 
   return (
@@ -60,6 +61,7 @@ export default function LoginForm() {
         <button className="primary" disabled={busy}>
           {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
         </button>
+        <Link href="/" className="back-link small">← Back to home</Link>
       </form>
     </main>
   );

@@ -76,6 +76,14 @@ Stack          : Next.js 15 (App Router) + React 19 + TypeScript, Node.js 22,
     follows the SDK's recovery rules).
 
 1.4 Main modules
+  Pages (user flow):  /  landing page  ->  /login (sign in / create account)
+                      ->  /studio (the chat app; requires sign-in)
+  app/page.tsx + app/landing.css   public landing page: hero with animated
+                        gradient/3D shapes and a chat preview, the four
+                        media types, how it works, features, final call to
+                        action. Pure CSS, no images or client JavaScript;
+                        respects "reduced motion". Signed-in visitors see
+                        "Open the studio" instead of "Get started".
   lib/fal.ts            server-only fal client (reads FAL_KEY)
   lib/db.ts, schema.ts  SQLite connection and schema (migrated automatically)
   lib/auth.ts           sign-up and login (bcrypt) and DB-backed sessions
@@ -151,7 +159,10 @@ Stack          : Next.js 15 (App Router) + React 19 + TypeScript, Node.js 22,
 1.7 Testing and verification
   * `npm run typecheck` (tsc --noEmit) passes. `npm run build` passes.
   * The production server was smoke-tested with curl:
-      - unauthenticated "/" redirects to /login; API routes return 401
+      - "/" shows the landing page; unauthenticated "/studio" redirects to
+        /login; signed-in "/login" redirects to /studio; API routes return 401
+      - landing page screenshotted with headless Chrome at desktop and
+        mobile widths
       - sign-up, duplicate sign-up (409), wrong password (401), session /me
       - starter skills created on sign-up; creating a skill works
       - chat without FAL_KEY fails fast with a clear message

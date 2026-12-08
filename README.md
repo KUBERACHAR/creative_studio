@@ -11,6 +11,8 @@ each kind of data is stored.
 
 ## Features
 
+- Landing page at `/`, with sign-in at `/login` and the chat studio at `/studio` (sign-in required).
+
 - Chat thread that streams the agent's reasoning and tool calls, replies, progress cards and media as they arrive.
 - Inline viewers: an image card (lightbox, download, reuse as a reference), a video player, an audio player, and a 3D viewer (`<model-viewer>`).
 - Multi-modal input: upload files (📎), drag and drop, paste images, or attach media by URL (🔗). Generated media can be reused as a reference (↺ Reuse) for image-to-image, image-to-video, style-reference and similar workflows.
@@ -35,7 +37,7 @@ cp .env.example .env.local        # Windows: copy .env.example .env.local
 npm run dev
 ```
 
-Open <http://localhost:3000>, create an account, and start prompting.
+Open <http://localhost:3000> to see the landing page. Click **Get started** to create an account, and you will be taken to the studio (`/studio`).
 
 ## Environment variables
 
@@ -75,6 +77,9 @@ Next.js process, which Node 22.12 needs and which does nothing on newer versions
 
 ```
 app/                 Next.js App Router pages + API routes (server)
+  page.tsx           landing page (landing.css)
+  login/             sign in / create account
+  studio/            the chat app (requires sign-in)
   api/chat           start an agent run (NDJSON stream of snapshots)
   api/responses/[id] answer | stream (re-attach) | cancel
   api/upload         file → fal storage, or external URL
