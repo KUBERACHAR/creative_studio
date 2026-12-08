@@ -1,0 +1,330 @@
+Go through the ai_creative_agent_specification.md and create a specified software with included requirements and in a txt file include how it is developed, how database is designed, where is the data is stored================================================================================
+ AI CREATIVE AGENT: DEVELOPMENT, DATABASE DESIGN AND DATA STORAGE
+================================================================================
+
+Project folder : Gostudio/ai-creative-agent
+Specification  : Gostudio/ai_creative_agent_specification.md
+Stack          : Next.js 15 (App Router) + React 19 + TypeScript, Node.js 22,
+                 fal Agent SDK (@fal-ai/client 1.11.0-alpha.4), SQLite (node:sqlite)
+
+
+--------------------------------------------------------------------------------
+1. HOW THE SOFTWARE WAS DEVELOPED
+--------------------------------------------------------------------------------
+
+1.1 Approach: following the phases in the specification
+  Phase 1 (MVP core loop) was built first:
+      prompt -> server route -> fal Agent SDK stream -> snapshots streamed to
+      the browser -> text, progress and media rendered inline.
+  Phase 2 features were then added on top of that loop: persistence,
+  authentication, multi-modal input, interactive forms (questions and
+  approvals), skills, model selection, and audio and 3D viewers.
+
+1.2 Checking the SDK API before writing code
+  The specification says the alpha SDK's signatures must be verified first.
+  The six fal documentation pages it lists were read, and then the installed
+  package's own TypeScript definitions were read
+  (node_modules/@fal-ai/client/src/agent/*.d.ts). Facts from the docs and
+  types that shaped the design:
+    * Client:     createFalClient({ credentials: FAL_KEY }).agent
+    * Start run:  agent.stream({ input, conversation?, model?, fal: {...} })
+    * The stream yields COMPLETE RESPONSE SNAPSHOTS, not text deltas. The UI
+      therefore REPLACES its state with each snapshot instead of appending.
+    * A snapshot's `output` holds four item types:
+         message            -> agent text (and "plan" blocks)
+         fal.operation      -> a running or finished generation task, with progress
+         fal.artifact       -> generated media (files[] with url and mime_type)
+         fal.input_request  -> a question ("clarification") or an "approval"
+      and fal.activities holds the agent's reasoning and tool-call activity.
+    * Human in the loop: when fal.phase is "waiting_for_input", the app calls
+      agent.responses.answer(responseId, { input_request_id, answer }) and
+      then resumes with agent.responses.stream(responseId). The response id
+      stays the same.
+    * Reconnect with agent.responses.stream(id). Cancel with
+      agent.responses.cancel(id). Closing a stream does NOT stop server work.
+    * Media inputs are content parts: input_image, input_file and
+      fal.input_artifact.
+    * Model choice: request.model sets the reasoning model, and
+      fal.generation_settings_overrides.preferredModels sets a media model
+      per task.
+
+1.3 Architecture
+  Browser (React client components)
+     |  fetch + NDJSON streaming (one JSON event per line)
+     v
+  Next.js API routes (Node runtime, server only)  <-- FAL_KEY lives only here
+     |                          |
+     | fal Agent SDK            | SQLite (node:sqlite) + local media folder
+     v                          v
+  fal.ai Agent API / storage    data/app.db, data/media/
+
+  * Security: the browser never talks to fal. Every SDK call goes through
+    an authenticated API route, so the key is never exposed (spec section
+    6, step 1).
+  * Streaming: /api/chat returns an NDJSON stream. Events are:
+        start    {conversation, userMessage, assistantMessageId}
+        snapshot {messageId, snapshot}   (the full AgentResponse each time)
+        done     {status, phase}
+        error    {message}
+  * Saving independent of the browser: the server keeps reading the fal
+    stream and saving each snapshot even if the browser tab closes.
+    Reopening the conversation re-attaches through
+    GET /api/responses/{id}/stream.
+  * Idempotency: a new run uses the key "chat-<assistantMessageId>". An
+    answer uses "ans-<inputRequestId>-<hash(answer)>", so retrying the same
+    answer is safe and a changed answer counts as a new submission (this
+    follows the SDK's recovery rules).
+
+1.4 Main modules
+  lib/fal.ts            server-only fal client (reads FAL_KEY)
+  lib/db.ts, schema.ts  SQLite connection and schema (migrated automatically)
+  lib/auth.ts           sign-up and login (bcrypt) and DB-backed sessions
+  lib/persist.ts        saves snapshots, records artifacts as assets,
+                        mirrors media to disk
+  lib/http.ts           NDJSON response helper; pumpAgentStream() consumes
+                        SDK snapshots
+  app/api/chat          starts or continues an agent run; expands skills;
+                        maps attachments to input parts; applies model
+                        overrides
+  app/api/responses/[id]/answer|stream|cancel   human in the loop, reconnect,
+                        cancel
+  app/api/upload        file -> fal storage (storage.upload), or validates a
+                        pasted URL
+  app/api/models        agent.models.listAgentModels() and models.list() per
+                        task category
+  components/ChatApp    state, sidebar (history and skills), stream handling
+  components/AssistantMessage  renders activities, text, plan blocks,
+                        progress cards, media and forms
+  components/MediaCard  image (lightbox, download, reuse), video, audio,
+                        3D (<model-viewer>)
+  components/openui/    OpenUI-style declarative form schema + generic
+                        renderer. formFromInputRequest() turns a
+                        fal.input_request into {fields, actions}.
+                        toAgentAnswer() turns form values into the exact
+                        AgentAnswer type. Validation follows the SDK rules:
+                        one option unless multiple is allowed, an option or
+                        text is required, at most 2000 characters.
+  components/Composer   prompt bar: upload, drag and drop, paste image, URL
+                        attach, skill chip
+  components/ModelPanel reasoning model, preferred model per task, "review
+                        before generating"
+
+1.5 How each requirement in the specification was implemented
+  4.1 Streaming thread ............ NDJSON snapshot stream; activities panel
+                                    (thoughts and tool calls); live progress
+                                    cards from fal.operation.progress
+      Inline media ................ MediaCard: image / video / audio / 3D
+  4.2 Attachments ................. /api/upload (fal storage) and URL
+                                    attachments; "Reuse" sends
+                                    fal.input_artifact
+  4.3 Questions and approvals ..... OpenUI-style SchemaForm; answer ->
+                                    responses.answer -> resumed stream
+  4.4 Model selection ............. ModelPanel (Auto, or a pinned model per
+                                    task)
+      Saved skills ................ skills table; one-click run (▶); create,
+                                    edit, delete; "Save as skill"
+      Audio and 3D ................ music, speech and SFX tasks; audio
+                                    player; model-viewer
+  4.5 Authentication .............. email and password, bcrypt (cost 12),
+                                    httpOnly session cookie
+      Conversation history ........ sidebar list; reopen with all messages
+                                    and assets; rename and delete
+      Credits / usage ............. cost of each response (usage.cost) saved
+                                    and totalled per user in the sidebar
+  5   README ...................... setup, environment variables,
+                                    dev and prod commands
+
+1.6 Technology choices and reasons
+  * Next.js App Router: frontend and backend in one TypeScript codebase, as
+    the specification suggests. Route handlers run server-side, which keeps
+    FAL_KEY private.
+  * SQLite through Node's built-in node:sqlite: no separate database server
+    and no native compile step. The better-sqlite3 native module crashed
+    (segfault) on this Windows machine, so the built-in driver is used
+    instead. scripts/next.mjs adds the --experimental-sqlite flag that Node
+    22.12 requires.
+  * NDJSON over fetch instead of SSE/EventSource: it works with POST bodies,
+    and each line is one complete JSON snapshot.
+  * The markdown renderer is custom and builds React nodes, never raw HTML,
+    so agent text cannot inject scripts.
+
+1.7 Testing and verification
+  * `npm run typecheck` (tsc --noEmit) passes. `npm run build` passes.
+  * The production server was smoke-tested with curl:
+      - unauthenticated "/" redirects to /login; API routes return 401
+      - sign-up, duplicate sign-up (409), wrong password (401), session /me
+      - starter skills created on sign-up; creating a skill works
+      - chat without FAL_KEY fails fast with a clear message
+      - URL attachment accepted; a non-http URL is rejected (400)
+      - another user's response id returns 404 (ownership check)
+      - with an invalid FAL_KEY, the run reaches fal's real Agent API, gets
+        "API key authentication failed", and the failure is saved on the
+        assistant message
+  * NOT yet tested: a real generation with a valid, funded FAL_KEY. No key
+    was available during development. Run that end-to-end test first once a
+    key is set in .env.local.
+
+
+--------------------------------------------------------------------------------
+2. DATABASE DESIGN
+--------------------------------------------------------------------------------
+
+Engine   : SQLite 3 (Node built-in driver node:sqlite), WAL journal mode,
+           foreign keys ON
+Schema   : lib/schema.ts (CREATE TABLE IF NOT EXISTS ...; applied on first use)
+IDs      : UUID v4 text keys. Timestamps are Unix epoch milliseconds.
+
+2.1 Entity relationship overview
+
+   users 1 ──< sessions
+     │
+     ├──< conversations 1 ──< messages
+     │          │                 │
+     │          └──────< assets >─┘   (asset may link to the conversation /
+     │                                 message that produced it)
+     ├──< assets
+     └──< skills
+
+   ON DELETE CASCADE: deleting a user removes their sessions, conversations,
+   messages, assets and skills. Deleting a conversation removes its messages.
+   Assets survive with conversation_id and message_id set to NULL, so the
+   media library is kept.
+
+2.2 Tables
+
+  users
+    id             TEXT PK
+    email          TEXT UNIQUE (case-insensitive)
+    name           TEXT
+    password_hash  TEXT        bcrypt hash; plain passwords are never stored
+    created_at     INTEGER
+
+  sessions
+    token_hash     TEXT PK     SHA-256 of the random cookie token (the raw
+                               token is only in the user's httpOnly cookie)
+    user_id        TEXT FK -> users
+    created_at, expires_at INTEGER
+    index: (user_id)
+
+  conversations
+    id                   TEXT PK
+    user_id              TEXT FK -> users
+    title                TEXT
+    fal_conversation_id  TEXT   links the local thread to fal's conversation,
+                                so follow-up turns keep agent context
+    created_at, updated_at INTEGER
+    index: (user_id, updated_at DESC)  used for the history sidebar
+
+  messages
+    id               TEXT PK
+    conversation_id  TEXT FK -> conversations
+    role             'user' | 'assistant'
+    content          TEXT   user prompt, or the assistant's final output_text
+                            (kept for search and quick display)
+    attachments      TEXT   JSON [{kind,url,mimeType,artifactId?,name?}]
+    fal_response_id  TEXT   fal response id (UNIQUE when not null); used for
+                            answer, reconnect and cancel, and for ownership
+                            checks
+    status           TEXT   queued|in_progress|completed|incomplete|failed|
+                            cancelled
+    phase            TEXT   queued|running|waiting_for_input|cancelling|
+                            finished
+    snapshot         TEXT   JSON of the LATEST full AgentResponse (text,
+                            operations, artifacts, input requests,
+                            activities). Reopening a thread re-renders
+                            exactly what was shown.
+    cost_usd         REAL   usage.cost.settled (or estimated); used for
+                            per-user usage totals
+    created_at, updated_at INTEGER
+    index: (conversation_id, created_at)
+
+  assets   (the media library: generated, uploaded or linked)
+    id               TEXT PK
+    user_id          TEXT FK -> users
+    conversation_id  TEXT FK -> conversations (SET NULL on delete)
+    message_id       TEXT FK -> messages      (SET NULL on delete)
+    source           'generated' | 'upload' | 'url'
+    fal_artifact_id  TEXT   fal artifact id (UNIQUE per user); used by
+                            "Reuse"
+    media_type       image|video|audio|3d|file
+    mime_type        TEXT
+    remote_url       TEXT   fal CDN or storage URL, or the user-supplied URL
+    url_expires_at   TEXT   expiry time reported by fal, if any
+    local_path       TEXT   file name of the mirrored copy in MEDIA_DIR
+    prompt           TEXT   the prompt that produced it
+    metadata         TEXT   JSON (artifact kind, produced_by, fal metadata,
+                            upload name)
+    created_at       INTEGER
+    index: (user_id, created_at DESC)
+
+  skills   (one-click reusable recipes)
+    id                TEXT PK
+    user_id           TEXT FK -> users
+    name, description, icon TEXT
+    prompt_template   TEXT   may contain {{input}}
+    preferred_models  TEXT   JSON {"text-to-image": "<endpoint id>", ...}
+    created_at        INTEGER
+    index: (user_id, created_at)
+
+2.3 Design decisions
+  * Store the snapshot, not individual deltas. The SDK sends complete
+    snapshots, so the latest one fully describes the message. It is one row
+    update per event and gives exact re-rendering of history. The SDK's
+    sequence_number orders snapshots, and the client ignores stale ones.
+  * Data is isolated per user. Every query is scoped by user_id, either
+    directly or through a join on conversations.user_id. Response ids are
+    checked against the owner before answer, stream or cancel is allowed.
+  * Assets get their own table (not only inside snapshots). This gives a
+    queryable media library, de-duplication by artifact id, and mirroring
+    status.
+
+
+--------------------------------------------------------------------------------
+3. WHERE THE DATA IS STORED
+--------------------------------------------------------------------------------
+
+  What                               Where
+  ---------------------------------  -------------------------------------------
+  Users, sessions, conversations,    SQLite file  ai-creative-agent/data/app.db
+  messages, snapshots, assets index, (plus app.db-wal / app.db-shm files while
+  skills, usage/cost                  running). Change with DATABASE_PATH.
+
+  Generated media (local copies)     ai-creative-agent/data/media/<assetId>.<ext>
+                                     Downloaded automatically when an artifact
+                                     appears, and served only to its owner at
+                                     /api/media/<assetId> (with range requests,
+                                     so video can be seeked). Change with
+                                     MEDIA_DIR; disable with MIRROR_ASSETS=false.
+
+  Generated media (original)         fal's CDN (URLs in assets.remote_url and in
+                                     the snapshot). These URLs may expire, which
+                                     is why local copies are kept.
+
+  Uploaded attachments               fal storage (uploaded by the server with
+                                     fal.storage.upload). The returned URL is
+                                     recorded in assets (source='upload') and
+                                     in the message's attachments JSON.
+
+  Pasted external URLs               Not copied. The URL is recorded in assets
+                                     (source='url') and given to the agent.
+
+  Agent-side conversation state      fal Agent service (linked by
+                                     conversations.fal_conversation_id and
+                                     messages.fal_response_id). Deleting a
+                                     conversation also deletes it on fal (best
+                                     effort).
+
+  Secrets (FAL_KEY)                  .env.local on the server only (git-ignored),
+                                     never in the database or the browser.
+
+  Browser-side preferences           localStorage key "aca:overrides" (the
+                                     chosen models and the "review before
+                                     generating" toggle). No sensitive data.
+
+  Session cookie                     httpOnly cookie "aca_session" (SameSite=Lax,
+                                     Secure in production); the server keeps
+                                     only its SHA-256 hash.
+
+  Backups: copying the whole data/ folder (with the server stopped, or using
+  SQLite's ".backup" command) captures all application data.
+================================================================================
