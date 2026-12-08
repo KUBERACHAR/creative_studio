@@ -51,6 +51,9 @@ Open <http://localhost:3000> to see the landing page. Click **Get started** to c
 | `SESSION_TTL_DAYS` | no       | `30`             | How long a login session lasts. |
 | `ALLOW_SIGNUP`     | no       | `true`           | `false` blocks new account creation. |
 | `PORT`             | no       | `3000`           | HTTP port, used by `next dev` and `next start`. |
+| `TURSO_DATABASE_URL` | Vercel | —                | Hosted libSQL (Turso) database URL, e.g. `libsql://name-org.turso.io`. When set, it is used **instead of** the local SQLite file. `DATABASE_URL` with a `libsql://` URL also works. |
+| `TURSO_AUTH_TOKEN` | Vercel   | —                | Auth token for that database (`DATABASE_AUTH_TOKEN` also works). |
+| `BLOB_READ_WRITE_TOKEN` | Vercel | —             | Vercel Blob token. When set, uploads go straight from the browser to Blob and generated media is copied to Blob instead of `MEDIA_DIR`. |
 
 The authentication secret needs no separate setting. Session tokens are random 256-bit
 values, and only their SHA-256 hashes are stored in the database.
@@ -67,11 +70,31 @@ values, and only their SHA-256 hashes are stored in the database.
 All scripts go through `scripts/next.mjs`. It adds `--experimental-sqlite` to every
 Next.js process, which Node 22.12 needs and which does nothing on newer versions.
 
-## Deployment notes
+## Deploying to Vercel
 
-- The app needs a **long-running Node server** with a writable disk for `data/`, such as a VM, Docker, Render, Railway or Fly.io. Serverless platforms with read-only or temporary file systems are not a good fit for SQLite.
-- Put it behind HTTPS in production. Session cookies are `Secure` when `NODE_ENV=production`.
-- Back up the `data/` folder. It holds the database and the mirrored media.
+The app picks its storage from environment variables:
+
+| | Local development | Vercel |
+|---|---|---|
+| Database | SQLite file `data/app.db` | Turso (hosted libSQL, same SQL) |
+| Generated media copies | `data/media/` | Vercel Blob |
+| Uploaded attachments | sent through the server to fal storage | browser uploads straight to Vercel Blob (no 4.5 MB limit) |
+
+1. **Push the project to GitHub** (GitLab or Bitbucket also work).
+2. **Import it in Vercel** (Add New → Project):
+   - **Root Directory:** `ai-creative-agent` if the repo contains the whole `Gostudio` folder, otherwise `./`.
+   - **Framework Preset:** Next.js.
+   - **Build and Output Settings:** Build Command `npm run build`. Leave Output Directory and Install Command at their defaults.
+3. **Create the database (Turso).** In the Vercel project go to **Storage → Create Database → Turso** (Marketplace) and connect it to the project. This adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` automatically. Or create a database at turso.tech and add those two variables yourself. The tables are created automatically on first use.
+4. **Create the media store (Vercel Blob).** **Storage → Create → Blob**, then connect it to the project. This adds `BLOB_READ_WRITE_TOKEN` automatically.
+5. **Add `FAL_KEY`** under **Settings → Environment Variables** (the key with the AGENT preset). Optional: `ALLOW_SIGNUP`, `SESSION_TTL_DAYS`, `MAX_UPLOAD_MB`, `MIRROR_ASSETS`. Do **not** set `DATABASE_PATH`, `MEDIA_DIR`, `PORT` or `NEXT_DIST_DIR` on Vercel.
+6. **Deploy** (or Redeploy after adding variables; they only apply to new deployments).
+
+Notes:
+- Agent streams are capped at 300 seconds per request (the Hobby plan limit). If a run takes longer, the browser reconnects to the same run automatically, and nothing is lost.
+- Vercel Blob files are public URLs with random, unguessable names.
+- Elsewhere (VM, Docker, Render, Railway or Fly.io) the app also runs without Turso or Blob, using `data/` on a persistent disk. Back that folder up.
+- Session cookies are `Secure` in production, so serve the app over HTTPS.
 
 ## Project layout
 

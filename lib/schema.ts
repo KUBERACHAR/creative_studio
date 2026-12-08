@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS assets (
   mime_type        TEXT,
   remote_url       TEXT NOT NULL,             -- fal CDN / storage URL (or user-supplied URL)
   url_expires_at   TEXT,
-  local_path       TEXT,                      -- mirrored copy under MEDIA_DIR (relative file name)
+  local_path       TEXT,                      -- stored copy: file name in MEDIA_DIR, or a Vercel Blob URL
   prompt           TEXT,
   metadata         TEXT NOT NULL DEFAULT '{}',
   created_at       INTEGER NOT NULL

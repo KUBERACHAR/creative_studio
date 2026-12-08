@@ -5,7 +5,9 @@ Go through the ai_creative_agent_specification.md and create a specified softwar
 Project folder : Gostudio/ai-creative-agent
 Specification  : Gostudio/ai_creative_agent_specification.md
 Stack          : Next.js 15 (App Router) + React 19 + TypeScript, Node.js 22,
-                 fal Agent SDK (@fal-ai/client 1.11.0-alpha.4), SQLite (node:sqlite)
+                 fal Agent SDK (@fal-ai/client 1.11.0-alpha.4)
+Storage        : local dev  -> SQLite file (node:sqlite) + data/media folder
+                 on Vercel  -> Turso (hosted libSQL) + Vercel Blob
 
 
 --------------------------------------------------------------------------------
@@ -180,8 +182,15 @@ Stack          : Next.js 15 (App Router) + React 19 + TypeScript, Node.js 22,
 2. DATABASE DESIGN
 --------------------------------------------------------------------------------
 
-Engine   : SQLite 3 (Node built-in driver node:sqlite), WAL journal mode,
-           foreign keys ON
+Engine   : SQLite dialect, through one of two drivers chosen at startup
+           (lib/db.ts):
+             - Turso / libSQL (hosted SQLite) over HTTP, when
+               TURSO_DATABASE_URL is set (production on Vercel)
+             - a local SQLite file through Node's built-in node:sqlite
+               otherwise (development; WAL mode, foreign keys ON)
+           Both run the same schema and the same queries.
+           Deleting a conversation removes its messages explicitly, so the
+           app does not depend on foreign-key cascades on the hosted database.
 Schema   : lib/schema.ts (CREATE TABLE IF NOT EXISTS ...; applied on first use)
 IDs      : UUID v4 text keys. Timestamps are Unix epoch milliseconds.
 
@@ -294,27 +303,46 @@ IDs      : UUID v4 text keys. Timestamps are Unix epoch milliseconds.
 3. WHERE THE DATA IS STORED
 --------------------------------------------------------------------------------
 
+  The app runs in one of two storage modes, chosen by environment variables:
+
+    LOCAL (development, or any server with a disk)
+    VERCEL (TURSO_DATABASE_URL and BLOB_READ_WRITE_TOKEN set)
+
   What                               Where
   ---------------------------------  -------------------------------------------
-  Users, sessions, conversations,    SQLite file  ai-creative-agent/data/app.db
-  messages, snapshots, assets index, (plus app.db-wal / app.db-shm files while
-  skills, usage/cost                  running). Change with DATABASE_PATH.
+  Users, sessions, conversations,    LOCAL:  SQLite file ai-creative-agent/data/
+  messages, snapshots, assets index,         app.db (plus -wal/-shm files).
+  skills, usage/cost                         Change with DATABASE_PATH.
+                                     VERCEL: the Turso database named by
+                                             TURSO_DATABASE_URL (hosted by
+                                             Turso; tables created on first use).
 
-  Generated media (local copies)     ai-creative-agent/data/media/<assetId>.<ext>
-                                     Downloaded automatically when an artifact
-                                     appears, and served only to its owner at
-                                     /api/media/<assetId> (with range requests,
-                                     so video can be seeked). Change with
-                                     MEDIA_DIR; disable with MIRROR_ASSETS=false.
+  Generated media (stored copies)    LOCAL:  ai-creative-agent/data/media/
+                                             <assetId>.<ext> (MEDIA_DIR).
+                                     VERCEL: Vercel Blob, under media/ (public
+                                             URL with a random, unguessable
+                                             name), written to assets.local_path.
+                                     Either way the copy is made automatically
+                                     when an artifact appears and is reached
+                                     through /api/media/<assetId>, which checks
+                                     the owner and then serves the file or
+                                     redirects to Blob. Disable copying with
+                                     MIRROR_ASSETS=false.
 
   Generated media (original)         fal's CDN (URLs in assets.remote_url and in
                                      the snapshot). These URLs may expire, which
                                      is why local copies are kept.
 
-  Uploaded attachments               fal storage (uploaded by the server with
-                                     fal.storage.upload). The returned URL is
-                                     recorded in assets (source='upload') and
-                                     in the message's attachments JSON.
+  Uploaded attachments               LOCAL:  fal storage (the server uploads with
+                                             fal.storage.upload).
+                                     VERCEL: Vercel Blob under uploads/; the
+                                             browser uploads directly using a
+                                             short-lived token from
+                                             /api/upload/blob, which avoids
+                                             Vercel's 4.5 MB request limit.
+                                     The URL is recorded in assets
+                                     (source='upload') and in the message's
+                                     attachments JSON.
 
   Pasted external URLs               Not copied. The URL is recorded in assets
                                      (source='url') and given to the agent.
@@ -336,6 +364,7 @@ IDs      : UUID v4 text keys. Timestamps are Unix epoch milliseconds.
                                      Secure in production); the server keeps
                                      only its SHA-256 hash.
 
-  Backups: copying the whole data/ folder (with the server stopped, or using
-  SQLite's ".backup" command) captures all application data.
+  Backups: LOCAL - copy the whole data/ folder (with the server stopped, or
+  use SQLite's ".backup" command). VERCEL - Turso keeps point-in-time backups
+  of the database, and Blob files are stored durably by Vercel.
 ================================================================================

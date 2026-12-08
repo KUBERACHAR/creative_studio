@@ -7,7 +7,7 @@ import { persistSnapshot, plain } from "@/lib/persist";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300; // Vercel Hobby limit; the browser re-attaches automatically if cut off
 
 const Answer = z.discriminatedUnion("kind", [
   z.object({
@@ -42,7 +42,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const user = await requireUser();
   const { id } = await params;
-  const owner = findAssistantByResponse(user.id, id);
+  const owner = await findAssistantByResponse(user.id, id);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "Invalid answer");
   const a = agent();
@@ -50,7 +50,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     userId: user.id,
     conversationId: owner.conversation_id,
     messageId: owner.message_id,
-    prompt: lastUserPrompt(owner.conversation_id),
+    prompt: await lastUserPrompt(owner.conversation_id),
   };
 
   const view = await a.responses.answer(
@@ -58,7 +58,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     { input_request_id: parsed.data.inputRequestId, answer: parsed.data.answer },
     { idempotencyKey: parsed.data.idempotencyKey ?? `answer-${parsed.data.inputRequestId}` },
   );
-  persistSnapshot(ctx, plain(view));
+  await persistSnapshot(ctx, plain(view));
 
   return ndjson(async (send) => {
     send({ type: "snapshot", messageId: ctx.messageId, snapshot: plain(view) });

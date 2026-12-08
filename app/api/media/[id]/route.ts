@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { HttpError, requireUser } from "@/lib/auth";
 import { get, MEDIA_DIR } from "@/lib/db";
 import { handle } from "@/lib/http";
+import { isRemoteStored } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -13,13 +14,13 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = handle(async (req: Request, { params }: Ctx) => {
   const user = await requireUser();
   const { id } = await params;
-  const row = get<{ local_path: string | null; mime_type: string | null; remote_url: string }>(
-    "SELECT local_path, mime_type, remote_url FROM assets WHERE id = ? AND user_id = ?",
+  const row = await get<{ local_path: string | null; mime_type: string | null; remote_url: string }>("SELECT local_path, mime_type, remote_url FROM assets WHERE id = ? AND user_id = ?",
     id,
     user.id,
   );
   if (!row) throw new HttpError(404, "Asset not found");
   if (!row.local_path) return Response.redirect(row.remote_url, 302);
+  if (isRemoteStored(row.local_path)) return Response.redirect(row.local_path, 302); // Vercel Blob copy
   const file = path.join(MEDIA_DIR, path.basename(row.local_path));
   const stat = await fs.promises.stat(file).catch(() => null);
   if (!stat) return Response.redirect(row.remote_url, 302);

@@ -23,12 +23,12 @@ export class HttpError extends Error {
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export async function createUser(email: string, name: string, password: string): Promise<User> {
-  if (get("SELECT id FROM users WHERE email = ?", email)) {
+  if (await get("SELECT id FROM users WHERE email = ?", email)) {
     throw new HttpError(409, "An account with this email already exists");
   }
   const id = newId();
   const hash = await bcrypt.hash(password, 12);
-  run(
+  await run(
     "INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
     id,
     email,
@@ -36,12 +36,12 @@ export async function createUser(email: string, name: string, password: string):
     hash,
     now(),
   );
-  seedDefaultSkills(id);
-  return get<User>("SELECT id, email, name, created_at FROM users WHERE id = ?", id)!;
+  await seedDefaultSkills(id);
+  return (await get<User>("SELECT id, email, name, created_at FROM users WHERE id = ?", id))!;
 }
 
 export async function verifyLogin(email: string, password: string): Promise<User> {
-  const row = get<User & { password_hash: string }>("SELECT * FROM users WHERE email = ?", email);
+  const row = await get<User & { password_hash: string }>("SELECT * FROM users WHERE email = ?", email);
   // Always run bcrypt to keep timing similar whether or not the user exists.
   const ok = await bcrypt.compare(password, row?.password_hash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
   if (!row || !ok) throw new HttpError(401, "Invalid email or password");
@@ -51,7 +51,7 @@ export async function verifyLogin(email: string, password: string): Promise<User
 export async function startSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = now() + TTL_DAYS * 86_400_000;
-  run(
+  await run(
     "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
     sha256(token),
     userId,
@@ -71,7 +71,7 @@ export async function startSession(userId: string) {
 export async function endSession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) run("DELETE FROM sessions WHERE token_hash = ?", sha256(token));
+  if (token) await run("DELETE FROM sessions WHERE token_hash = ?", sha256(token));
   jar.delete(SESSION_COOKIE);
 }
 
@@ -79,7 +79,7 @@ export async function getCurrentUser(): Promise<User | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const user = get<User>(
+  const user = await get<User>(
     `SELECT u.id, u.email, u.name, u.created_at FROM sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`,

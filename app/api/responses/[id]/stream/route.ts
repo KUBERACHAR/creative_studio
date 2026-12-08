@@ -5,7 +5,7 @@ import { handle, ndjson, pumpAgentStream } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300; // Vercel Hobby limit; the browser re-attaches automatically if cut off
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -13,13 +13,13 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
   const user = await requireUser();
   const { id } = await params;
-  const owner = findAssistantByResponse(user.id, id);
+  const owner = await findAssistantByResponse(user.id, id);
   const a = agent();
   const ctx = {
     userId: user.id,
     conversationId: owner.conversation_id,
     messageId: owner.message_id,
-    prompt: lastUserPrompt(owner.conversation_id),
+    prompt: await lastUserPrompt(owner.conversation_id),
   };
   return ndjson((send) => pumpAgentStream(a.responses.stream(id), ctx, send));
 });

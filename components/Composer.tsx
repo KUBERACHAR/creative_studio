@@ -17,12 +17,14 @@ interface Props {
   onStop: () => void;
   onSaveAsSkill: (text: string) => void;
   toolbar?: React.ReactNode;
+  /** "blob": upload straight from the browser to Vercel Blob; "server": via /api/upload. */
+  uploadMode?: "blob" | "server";
 }
 
 type Pending = Attachment & { uploading?: boolean; error?: string; key: string };
 
 const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { busy, activeSkill, onClearSkill, onSend, onStop, onSaveAsSkill, toolbar },
+  { busy, activeSkill, onClearSkill, onSend, onStop, onSaveAsSkill, toolbar, uploadMode = "server" },
   ref,
 ) {
   const [text, setText] = useState("");
@@ -51,9 +53,25 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             : "file";
       setItems((s) => [...s, { key, kind, url: preview, mimeType: file.type, name: file.name, uploading: true }]);
       try {
-        const fd = new FormData();
-        fd.append("file", file);
-        const { attachment } = await api<{ attachment: Attachment }>("/api/upload", { method: "POST", body: fd });
+        let attachment: Attachment;
+        if (uploadMode === "blob") {
+          // Direct browser -> Vercel Blob upload (bypasses the serverless body-size limit).
+          const { upload } = await import("@vercel/blob/client");
+          const safeName = file.name.replace(/[^\w.-]+/g, "_") || "upload";
+          const blob = await upload(`uploads/${safeName}`, file, {
+            access: "public",
+            handleUploadUrl: "/api/upload/blob",
+            multipart: file.size > 8 * 1024 * 1024,
+          });
+          ({ attachment } = await api<{ attachment: Attachment }>("/api/upload", {
+            method: "POST",
+            json: { url: blob.url, uploaded: true, mimeType: file.type || undefined, name: file.name },
+          }));
+        } else {
+          const fd = new FormData();
+          fd.append("file", file);
+          ({ attachment } = await api<{ attachment: Attachment }>("/api/upload", { method: "POST", body: fd }));
+        }
         setItems((s) => s.map((it) => (it.key === key ? { ...attachment, key } : it)));
       } catch (e) {
         setItems((s) => s.map((it) => (it.key === key ? { ...it, uploading: false, error: (e as Error).message } : it)));

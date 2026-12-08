@@ -78,19 +78,19 @@ const DEFAULT_SKILLS: Array<Omit<Skill, "id">> = [
   },
 ];
 
-export function seedDefaultSkills(userId: string) {
+export async function seedDefaultSkills(userId: string) {
   for (const s of DEFAULT_SKILLS) {
-    createSkill(userId, s);
+    await createSkill(userId, s);
   }
 }
 
-export function listSkills(userId: string): Skill[] {
-  return all<SkillRow>("SELECT * FROM skills WHERE user_id = ? ORDER BY created_at, rowid", userId).map(toSkill);
+export async function listSkills(userId: string): Promise<Skill[]> {
+  return (await all<SkillRow>("SELECT * FROM skills WHERE user_id = ? ORDER BY created_at, rowid", userId)).map(toSkill);
 }
 
-export function createSkill(userId: string, s: Omit<Skill, "id">): Skill {
+export async function createSkill(userId: string, s: Omit<Skill, "id">): Promise<Skill> {
   const id = newId();
-  run(
+  await run(
     `INSERT INTO skills (id, user_id, name, description, icon, prompt_template, preferred_models, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -102,16 +102,16 @@ export function createSkill(userId: string, s: Omit<Skill, "id">): Skill {
     JSON.stringify(s.preferredModels ?? {}),
     now(),
   );
-  return toSkill(get<SkillRow>("SELECT * FROM skills WHERE id = ?", id)!);
+  return toSkill((await get<SkillRow>("SELECT * FROM skills WHERE id = ?", id))!);
 }
 
-export function getSkill(userId: string, id: string): Skill | null {
-  const r = get<SkillRow>("SELECT * FROM skills WHERE id = ? AND user_id = ?", id, userId);
+export async function getSkill(userId: string, id: string): Promise<Skill | null> {
+  const r = await get<SkillRow>("SELECT * FROM skills WHERE id = ? AND user_id = ?", id, userId);
   return r ? toSkill(r) : null;
 }
 
-export function updateSkill(userId: string, id: string, s: Omit<Skill, "id">): Skill | null {
-  run(
+export async function updateSkill(userId: string, id: string, s: Omit<Skill, "id">): Promise<Skill | null> {
+  await run(
     `UPDATE skills SET name = ?, description = ?, icon = ?, prompt_template = ?, preferred_models = ?
       WHERE id = ? AND user_id = ?`,
     s.name,
@@ -125,6 +125,6 @@ export function updateSkill(userId: string, id: string, s: Omit<Skill, "id">): S
   return getSkill(userId, id);
 }
 
-export function deleteSkill(userId: string, id: string) {
-  return run("DELETE FROM skills WHERE id = ? AND user_id = ?", id, userId).changes > 0;
+export async function deleteSkill(userId: string, id: string) {
+  return (await run("DELETE FROM skills WHERE id = ? AND user_id = ?", id, userId)).changes > 0;
 }

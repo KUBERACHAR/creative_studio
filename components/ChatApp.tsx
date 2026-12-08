@@ -52,6 +52,11 @@ export default function ChatApp({ user, initialConversationId }: Props) {
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
+  const reconnects = useRef(new Map<string, number>());
+  const reattachRef = useRef<(m: ChatMessage) => void>(() => {});
+  const [uploadMode, setUploadMode] = useState<"blob" | "server">("server");
 
   // ---------- bootstrap ----------
   useEffect(() => {
@@ -70,10 +75,11 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
   const refreshMeta = useCallback(async () => {
     api<{ conversations: ConversationSummary[] }>("/api/conversations").then((d) => setConversations(d.conversations)).catch(() => {});
-    api<{ usage: Usage; falConfigured: boolean }>("/api/auth/me")
+    api<{ usage: Usage; falConfigured: boolean; uploadMode?: "blob" | "server" }>("/api/auth/me")
       .then((d) => {
         setUsage(d.usage);
         setFalConfigured(d.falConfigured);
+        if (d.uploadMode) setUploadMode(d.uploadMode);
       })
       .catch(() => {});
     const id = activeRef.current;
@@ -90,6 +96,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
       ms.map((m) => {
         if (m.id !== messageId) return m;
         if (m.snapshot && snap.fal.sequence_number < m.snapshot.fal.sequence_number) return m; // stale
+        if (!m.snapshot || snap.fal.sequence_number > m.snapshot.fal.sequence_number) reconnects.current.delete(messageId); // progress made
         const c = snap.usage?.cost;
         return {
           ...m,
@@ -138,6 +145,20 @@ export default function ChatApp({ user, initialConversationId }: Props) {
         mark(false);
         if (id) controllers.current.delete(id);
         refreshMeta();
+        // The server stream can end before the run does (for example at the Vercel
+        // function time limit). If the run is still going, re-attach with backoff.
+        const msgId = id;
+        if (msgId && !ctrl.signal.aborted) {
+          const attempt = (reconnects.current.get(msgId) ?? 0) + 1;
+          if (attempt <= 30) {
+            setTimeout(() => {
+              const m = messagesRef.current.find((x) => x.id === msgId);
+              if (!m || m.role !== "assistant" || m.status === "failed" || !m.responseId || isSettled(m.snapshot)) return;
+              reconnects.current.set(msgId, attempt);
+              reattachRef.current(m);
+            }, Math.min(1000 * attempt, 10_000));
+          }
+        }
       }
     },
     [applySnapshot, refreshMeta],
@@ -146,12 +167,14 @@ export default function ChatApp({ user, initialConversationId }: Props) {
   const reattach = useCallback(
     (m: ChatMessage) => {
       if (!m.responseId || controllers.current.has(m.id)) return;
+      setErrors((er) => (er[m.id] ? { ...er, [m.id]: "" } : er));
       const ctrl = new AbortController();
       controllers.current.set(m.id, ctrl);
       void consume(m.id, fetch(`/api/responses/${m.responseId}/stream`, { signal: ctrl.signal }), ctrl);
     },
     [consume],
   );
+  reattachRef.current = reattach;
 
   // ---------- conversation loading ----------
   const loadConversation = useCallback(
@@ -464,6 +487,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
             onStop={() => running && cancel(running)}
             onSaveAsSkill={(t) => setEditing({ promptTemplate: t, name: t.slice(0, 30), icon: "⭐" })}
             toolbar={<ModelPanel value={overrides} onChange={setOverrides} />}
+            uploadMode={uploadMode}
           />
           <div className="muted small center">Generations run on fal and may incur cost. Expensive steps can require your approval.</div>
         </footer>

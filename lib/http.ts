@@ -79,17 +79,24 @@ export async function pumpAgentStream(
   send: Send,
 ) {
   let last: ReturnType<typeof plain> | null = null;
+  ctx.pending ??= [];
   try {
     for await (const view of iter) {
       const snap = plain(view);
       last = snap;
-      persistSnapshot(ctx, snap);
       send({ type: "snapshot", messageId: ctx.messageId, snapshot: snap });
+      await persistSnapshot(ctx, snap);
     }
     send({ type: "done", messageId: ctx.messageId, status: last?.status, phase: last?.fal.phase });
   } catch (err) {
     const msg = errorMessage(err);
-    if (!last) markAssistantFailed(ctx.messageId, msg);
+    if (!last) await markAssistantFailed(ctx.messageId, msg).catch(() => undefined);
     send({ type: "error", messageId: ctx.messageId, message: msg });
+  } finally {
+    // On serverless the function may be frozen once the response ends, so finish
+    // media mirroring first (bounded so a slow download cannot hang the request).
+    if (ctx.pending.length) {
+      await Promise.race([Promise.allSettled(ctx.pending), new Promise((r) => setTimeout(r, 60_000))]);
+    }
   }
 }

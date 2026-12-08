@@ -6,7 +6,7 @@ import { handle } from "@/lib/http";
 /** The signed-in user's media library (generated + uploaded), newest first. */
 export const GET = handle(async () => {
   const user = await requireUser();
-  const rows = all<{
+  const rows = await all<{
     id: string;
     conversation_id: string | null;
     source: string;
@@ -17,8 +17,7 @@ export const GET = handle(async () => {
     local_path: string | null;
     prompt: string | null;
     created_at: number;
-  }>(
-    `SELECT id, conversation_id, source, fal_artifact_id, media_type, mime_type, remote_url, local_path, prompt, created_at
+  }>(`SELECT id, conversation_id, source, fal_artifact_id, media_type, mime_type, remote_url, local_path, prompt, created_at
        FROM assets WHERE user_id = ? ORDER BY created_at DESC LIMIT 200`,
     user.id,
   );

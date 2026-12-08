@@ -1,7 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
 import { get, run, now, newId, MEDIA_DIR } from "./db";
 import { touchConversation } from "./conversations";
+import { usingBlob } from "./storage";
 import { artifactsOf, extForMime, mediaTypeFromMime, outputTextOf, type AgentResponse } from "./types";
 
 const MIRROR = (process.env.MIRROR_ASSETS ?? "true").toLowerCase() !== "false";
@@ -12,6 +12,8 @@ export interface StreamContext {
   conversationId: string;
   messageId: string;
   prompt: string;
+  /** Background media-mirroring jobs; awaited before the request finishes (needed on serverless). */
+  pending?: Promise<void>[];
 }
 
 /** Convert an SDK view (with getters) into the plain wire/storage shape. */
@@ -25,8 +27,8 @@ function costOf(s: AgentResponse): number {
 }
 
 /** Persist the latest snapshot onto the assistant message and record any new artifacts. */
-export function persistSnapshot(ctx: StreamContext, s: AgentResponse) {
-  run(
+export async function persistSnapshot(ctx: StreamContext, s: AgentResponse) {
+  await run(
     `UPDATE messages
         SET fal_response_id = ?, status = ?, phase = ?, snapshot = ?, content = ?, cost_usd = ?, updated_at = ?
       WHERE id = ?`,
@@ -39,22 +41,22 @@ export function persistSnapshot(ctx: StreamContext, s: AgentResponse) {
     now(),
     ctx.messageId,
   );
-  touchConversation(ctx.conversationId, s.fal.conversation_id);
-  recordArtifacts(ctx, s);
+  await touchConversation(ctx.conversationId, s.fal.conversation_id);
+  await recordArtifacts(ctx, s);
 }
 
-function recordArtifacts(ctx: StreamContext, s: AgentResponse) {
+async function recordArtifacts(ctx: StreamContext, s: AgentResponse) {
   for (const a of artifactsOf(s)) {
     const file = a.files?.find((f) => f.role === "primary") ?? a.files?.[0];
     if (!file?.url) continue;
-    const exists = get<{ id: string }>(
+    const exists = await get<{ id: string }>(
       "SELECT id FROM assets WHERE user_id = ? AND fal_artifact_id = ?",
       ctx.userId,
       a.id,
     );
     if (exists) continue;
     const id = newId();
-    run(
+    await run(
       `INSERT INTO assets (id, user_id, conversation_id, message_id, source, fal_artifact_id, media_type,
                            mime_type, remote_url, url_expires_at, prompt, metadata, created_at)
        VALUES (?, ?, ?, ?, 'generated', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -71,23 +73,40 @@ function recordArtifacts(ctx: StreamContext, s: AgentResponse) {
       JSON.stringify({ kind: a.kind, produced_by: a.produced_by ?? null, metadata: a.metadata ?? null }),
       now(),
     );
-    if (MIRROR) void mirrorAsset(id, file.url, file.mime_type);
+    if (MIRROR) {
+      const job = mirrorAsset(id, file.url, file.mime_type);
+      if (ctx.pending) ctx.pending.push(job);
+      else void job;
+    }
   }
 }
 
-/** Download a copy of generated media into MEDIA_DIR so history survives URL expiry. */
+/**
+ * Copy generated media somewhere permanent so history survives fal URL expiry:
+ * Vercel Blob in production, MEDIA_DIR locally. Never throws.
+ */
 export async function mirrorAsset(assetId: string, url: string, mime?: string | null) {
   try {
     const res = await fetch(url);
     if (!res.ok || !res.body) return;
     const len = Number(res.headers.get("content-length") || 0);
     if (len > MAX_MIRROR_BYTES) return;
+    const type = mime || res.headers.get("content-type") || "application/octet-stream";
+    const name = `${assetId}.${extForMime(type)}`;
+
+    if (usingBlob()) {
+      const { put } = await import("@vercel/blob");
+      const blob = await put(`media/${name}`, res.body, { access: "public", contentType: type, addRandomSuffix: true });
+      await run("UPDATE assets SET local_path = ? WHERE id = ?", blob.url, assetId);
+      return;
+    }
+
+    const fs = await import("node:fs");
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.byteLength > MAX_MIRROR_BYTES) return;
-    const name = `${assetId}.${extForMime(mime || res.headers.get("content-type"))}`;
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
     await fs.promises.writeFile(path.join(MEDIA_DIR, name), buf);
-    run("UPDATE assets SET local_path = ? WHERE id = ?", name, assetId);
+    await run("UPDATE assets SET local_path = ? WHERE id = ?", name, assetId);
   } catch (err) {
     console.warn(`[mirror] failed to mirror asset ${assetId}:`, (err as Error).message);
   }

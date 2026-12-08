@@ -15,7 +15,7 @@ import type { Attachment } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300; // Vercel Hobby limit; the browser re-attaches automatically if cut off
 
 const AttachmentSchema = z.object({
   kind: z.enum(["image", "video", "audio", "file", "artifact"]),
@@ -67,7 +67,7 @@ export const POST = handle(async (req: Request) => {
   let text = body.text;
   let skillModels: Record<string, string> = {};
   if (body.skillId) {
-    const skill = getSkill(user.id, body.skillId);
+    const skill = await getSkill(user.id, body.skillId);
     if (!skill) throw new HttpError(404, "Skill not found");
     text = skill.promptTemplate.includes("{{input}}")
       ? skill.promptTemplate.replaceAll("{{input}}", body.text.trim() || "something surprising")
@@ -76,12 +76,12 @@ export const POST = handle(async (req: Request) => {
   }
 
   const conversation = body.conversationId
-    ? getConversation(user.id, body.conversationId)
-    : createConversation(user.id, text.split("\n")[0].slice(0, 60) || "New chat");
+    ? await getConversation(user.id, body.conversationId)
+    : await createConversation(user.id, text.split("\n")[0].slice(0, 60) || "New chat");
 
   const attachments = body.attachments as Attachment[];
-  const userMessage = insertUserMessage(conversation.id, text, attachments);
-  const assistantId = insertAssistantPlaceholder(conversation.id);
+  const userMessage = await insertUserMessage(conversation.id, text, attachments);
+  const assistantId = await insertAssistantPlaceholder(conversation.id);
 
   const preferredModels = { ...skillModels, ...(body.overrides.preferredModels ?? {}) };
   const overrides: NonNullable<NonNullable<AgentRequest["fal"]>["generation_settings_overrides"]> = {};
@@ -116,7 +116,7 @@ export const POST = handle(async (req: Request) => {
       const iter = falAgent.stream(request, { idempotencyKey: `chat-${assistantId}` });
       await pumpAgentStream(iter, ctx, send);
     } catch (err) {
-      markAssistantFailed(assistantId, errorMessage(err));
+      await markAssistantFailed(assistantId, errorMessage(err));
       throw err;
     }
   });

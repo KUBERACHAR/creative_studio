@@ -11,14 +11,14 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = handle(async (_req: Request, { params }: Ctx) => {
   const user = await requireUser();
   const { id } = await params;
-  const owner = findAssistantByResponse(user.id, id);
+  const owner = await findAssistantByResponse(user.id, id);
   const view = plain(await agent().responses.cancel(id));
-  persistSnapshot(
+  await persistSnapshot(
     {
       userId: user.id,
       conversationId: owner.conversation_id,
       messageId: owner.message_id,
-      prompt: lastUserPrompt(owner.conversation_id),
+      prompt: await lastUserPrompt(owner.conversation_id),
     },
     view,
   );

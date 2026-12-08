@@ -44,28 +44,29 @@ function toMessage(r: MessageRow): ChatMessage {
     status: r.status,
     phase: r.phase,
     snapshot: parse<AgentResponse | null>(r.snapshot, null),
-    costUsd: r.cost_usd,
-    createdAt: r.created_at,
+    costUsd: Number(r.cost_usd) || 0,
+    createdAt: Number(r.created_at),
   };
 }
 
-export function listConversations(userId: string): ConversationSummary[] {
-  return all<ConversationRow>(
+export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+  const rows = await all<ConversationRow>(
     "SELECT * FROM conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200",
     userId,
-  ).map((c) => ({ id: c.id, title: c.title, updatedAt: c.updated_at }));
+  );
+  return rows.map((c) => ({ id: c.id, title: c.title, updatedAt: Number(c.updated_at) }));
 }
 
-export function getConversation(userId: string, id: string): ConversationRow {
-  const c = get<ConversationRow>("SELECT * FROM conversations WHERE id = ? AND user_id = ?", id, userId);
+export async function getConversation(userId: string, id: string): Promise<ConversationRow> {
+  const c = await get<ConversationRow>("SELECT * FROM conversations WHERE id = ? AND user_id = ?", id, userId);
   if (!c) throw new HttpError(404, "Conversation not found");
   return c;
 }
 
-export function createConversation(userId: string, title: string): ConversationRow {
+export async function createConversation(userId: string, title: string): Promise<ConversationRow> {
   const id = newId();
   const t = now();
-  run(
+  await run(
     "INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     id,
     userId,
@@ -76,38 +77,42 @@ export function createConversation(userId: string, title: string): ConversationR
   return getConversation(userId, id);
 }
 
-export function renameConversation(userId: string, id: string, title: string) {
-  getConversation(userId, id);
-  run("UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?", title.slice(0, 80), now(), id);
+export async function renameConversation(userId: string, id: string, title: string) {
+  await getConversation(userId, id);
+  await run("UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?", title.slice(0, 80), now(), id);
 }
 
-export function deleteConversation(userId: string, id: string) {
-  getConversation(userId, id);
-  run("DELETE FROM conversations WHERE id = ?", id);
+export async function deleteConversation(userId: string, id: string) {
+  await getConversation(userId, id);
+  // Explicit child cleanup (do not rely on FK cascades, which a hosted DB may not enforce).
+  await run("UPDATE assets SET conversation_id = NULL, message_id = NULL WHERE conversation_id = ?", id);
+  await run("DELETE FROM messages WHERE conversation_id = ?", id);
+  await run("DELETE FROM conversations WHERE id = ?", id);
 }
 
-export function touchConversation(id: string, falConversationId?: string | null) {
+export async function touchConversation(id: string, falConversationId?: string | null) {
   if (falConversationId) {
-    run(
+    await run(
       "UPDATE conversations SET updated_at = ?, fal_conversation_id = COALESCE(fal_conversation_id, ?) WHERE id = ?",
       now(),
       falConversationId,
       id,
     );
   } else {
-    run("UPDATE conversations SET updated_at = ? WHERE id = ?", now(), id);
+    await run("UPDATE conversations SET updated_at = ? WHERE id = ?", now(), id);
   }
 }
 
-export function listMessages(conversationId: string): ChatMessage[] {
-  return all<MessageRow>(
+export async function listMessages(conversationId: string): Promise<ChatMessage[]> {
+  const rows = await all<MessageRow>(
     "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid",
     conversationId,
-  ).map(toMessage);
+  );
+  return rows.map(toMessage);
 }
 
-export function assetMapFor(conversationId: string): AssetMap {
-  const rows = all<{ id: string; fal_artifact_id: string; local_path: string | null }>(
+export async function assetMapFor(conversationId: string): Promise<AssetMap> {
+  const rows = await all<{ id: string; fal_artifact_id: string; local_path: string | null }>(
     "SELECT id, fal_artifact_id, local_path FROM assets WHERE conversation_id = ? AND fal_artifact_id IS NOT NULL",
     conversationId,
   );
@@ -118,10 +123,10 @@ export function assetMapFor(conversationId: string): AssetMap {
   return map;
 }
 
-export function insertUserMessage(conversationId: string, content: string, attachments: Attachment[]): ChatMessage {
+export async function insertUserMessage(conversationId: string, content: string, attachments: Attachment[]): Promise<ChatMessage> {
   const id = newId();
   const t = now();
-  run(
+  await run(
     `INSERT INTO messages (id, conversation_id, role, content, attachments, created_at, updated_at)
      VALUES (?, ?, 'user', ?, ?, ?, ?)`,
     id,
@@ -131,13 +136,13 @@ export function insertUserMessage(conversationId: string, content: string, attac
     t,
     t,
   );
-  return toMessage(get<MessageRow>("SELECT * FROM messages WHERE id = ?", id)!);
+  return toMessage((await get<MessageRow>("SELECT * FROM messages WHERE id = ?", id))!);
 }
 
-export function insertAssistantPlaceholder(conversationId: string): string {
+export async function insertAssistantPlaceholder(conversationId: string): Promise<string> {
   const id = newId();
   const t = now() + 1; // always sorts after the user message that triggered it
-  run(
+  await run(
     `INSERT INTO messages (id, conversation_id, role, status, phase, created_at, updated_at)
      VALUES (?, ?, 'assistant', 'queued', 'queued', ?, ?)`,
     id,
@@ -148,8 +153,8 @@ export function insertAssistantPlaceholder(conversationId: string): string {
   return id;
 }
 
-export function markAssistantFailed(messageId: string, message: string) {
-  run(
+export async function markAssistantFailed(messageId: string, message: string) {
+  await run(
     "UPDATE messages SET status = 'failed', phase = 'finished', content = ?, updated_at = ? WHERE id = ?",
     message,
     now(),
@@ -158,8 +163,8 @@ export function markAssistantFailed(messageId: string, message: string) {
 }
 
 /** Find the assistant message (and its owner) for a fal response id. Enforces ownership. */
-export function findAssistantByResponse(userId: string, responseId: string) {
-  const row = get<{ message_id: string; conversation_id: string; user_id: string }>(
+export async function findAssistantByResponse(userId: string, responseId: string) {
+  const row = await get<{ message_id: string; conversation_id: string; user_id: string }>(
     `SELECT m.id AS message_id, m.conversation_id, c.user_id
        FROM messages m JOIN conversations c ON c.id = m.conversation_id
       WHERE m.fal_response_id = ?`,
@@ -169,25 +174,28 @@ export function findAssistantByResponse(userId: string, responseId: string) {
   return row;
 }
 
-export function lastUserPrompt(conversationId: string): string {
-  return (
-    get<{ content: string }>(
-      "SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1",
-      conversationId,
-    )?.content ?? ""
+export async function lastUserPrompt(conversationId: string): Promise<string> {
+  const r = await get<{ content: string }>(
+    "SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    conversationId,
   );
+  return r?.content ?? "";
 }
 
-export function usageForUser(userId: string) {
-  const r = get<{ total: number | null; responses: number }>(
+export async function usageForUser(userId: string) {
+  const r = await get<{ total: number | null; responses: number }>(
     `SELECT SUM(m.cost_usd) AS total, COUNT(m.fal_response_id) AS responses
        FROM messages m JOIN conversations c ON c.id = m.conversation_id
       WHERE c.user_id = ? AND m.role = 'assistant'`,
     userId,
   );
-  const assets = get<{ n: number }>(
+  const assets = await get<{ n: number }>(
     "SELECT COUNT(*) AS n FROM assets WHERE user_id = ? AND source = 'generated'",
     userId,
   );
-  return { totalCostUsd: r?.total ?? 0, responses: r?.responses ?? 0, generatedAssets: assets?.n ?? 0 };
+  return {
+    totalCostUsd: Number(r?.total ?? 0),
+    responses: Number(r?.responses ?? 0),
+    generatedAssets: Number(assets?.n ?? 0),
+  };
 }
