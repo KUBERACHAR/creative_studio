@@ -107,7 +107,7 @@ Storage        : local dev  -> SQLite file (node:sqlite) + data/media folder
                         progress cards, media and forms
   components/MediaCard  image (lightbox, download, reuse), video, audio,
                         3D (<model-viewer>)
-  components/openui/    OpenUI-style declarative form schema + generic
+  components/openui/    Form schema compiled to OpenUI Lang, rendered by OpenUI
                         renderer. formFromInputRequest() turns a
                         fal.input_request into {fields, actions}.
                         toAgentAnswer() turns form values into the exact
@@ -127,7 +127,7 @@ Storage        : local dev  -> SQLite file (node:sqlite) + data/media folder
   4.2 Attachments ................. /api/upload (fal storage) and URL
                                     attachments; "Reuse" sends
                                     fal.input_artifact
-  4.3 Questions and approvals ..... OpenUI-style SchemaForm; answer ->
+  4.3 Questions and approvals ..... OpenUI <Renderer> form; answer ->
                                     responses.answer -> resumed stream
   4.4 Model selection ............. ModelPanel (Auto, or a pinned model per
                                     task)

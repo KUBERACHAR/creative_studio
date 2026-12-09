@@ -16,7 +16,7 @@ each kind of data is stored.
 - Chat thread that streams the agent's reasoning and tool calls, replies, progress cards and media as they arrive.
 - Inline viewers: an image card (lightbox, download, reuse as a reference), a video player, an audio player, and a 3D viewer (`<model-viewer>`).
 - Multi-modal input: upload files (📎), drag and drop, paste images, or attach media by URL (🔗). Generated media can be reused as a reference (↺ Reuse) for image-to-image, image-to-video, style-reference and similar workflows.
-- Human-in-the-loop: the agent's clarification questions and approval requests appear as schema-driven (OpenUI-style) forms. Your answers resume the same agent run.
+- Human-in-the-loop: the agent's clarification questions and approval requests appear as forms rendered with [OpenUI](https://www.openui.com/). Your answers resume the same agent run.
 - Model selection: choose the agent's reasoning model and a preferred model for each task (image, video, music, speech, sound FX, 3D), or leave it on **Auto**. Optionally require approval before every generation.
 - Skills: reusable one-click prompt recipes with `{{input}}` placeholders and optional preferred models. Each new account gets four starter skills.
 - Accounts and history: email and password login, a per-user sidebar of past conversations (reopen, rename, delete), per-user spend and asset counts.
@@ -110,7 +110,7 @@ app/                 Next.js App Router pages + API routes (server)
   api/skills         CRUD for one-click skills
   api/conversations  history CRUD
   api/media/[id]     serve mirrored media (owner only, range requests)
-components/          React client UI (chat, cards, composer, OpenUI forms)
+components/          React client UI (chat, cards, composer, OpenUI forms via @openuidev/react-lang)
 lib/                 server modules: db, schema, auth, fal client, persistence
 scripts/next.mjs     cross-platform launcher
 data/                SQLite DB + mirrored media (created at runtime, git-ignored)

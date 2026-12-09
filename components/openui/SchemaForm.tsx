@@ -1,122 +1,136 @@
 "use client";
-import { useState } from "react";
-import { initialValues, validate, type UIForm, type UIValues } from "./schema";
+import { useMemo, useState } from "react";
+import { Renderer, type ActionEvent } from "@openuidev/react-lang";
+import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
+import {
+  formStateFromValues,
+  initialValues,
+  toOpenUILang,
+  validate,
+  valuesFromFormState,
+  type UIAction,
+  type UIForm,
+  type UIValues,
+} from "./schema";
 
 interface Props {
   form: UIForm;
   disabled?: boolean;
-  onSubmit: (values: UIValues, actionId: string) => void | Promise<void>;
+  /** Called once, with every answer, after the last question (or an approval decision). */
+  onSubmit: (values: UIValues, actionId: string, skipped: ReadonlySet<string>) => void | Promise<void>;
 }
 
-/** Generic renderer for the OpenUI-style form schema. */
-export default function SchemaForm({ form, disabled, onSubmit }: Props) {
-  const [values, setValues] = useState<UIValues>(() => initialValues(form));
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<string | null>(null);
+const BACK: UIAction = { id: "back", label: "Back", variant: "secondary", skipValidation: true };
+const SKIP: UIAction = { id: "skip", label: "Skip", variant: "secondary", skipValidation: true };
 
-  function toggle(fieldId: string, value: string, multiple: boolean) {
-    setValues((v) => {
-      const cur = v[fieldId] ?? { selected: [], text: "" };
-      const selected = multiple
-        ? cur.selected.includes(value)
-          ? cur.selected.filter((s) => s !== value)
-          : [...cur.selected, value]
-        : cur.selected[0] === value
-          ? []
-          : [value];
-      return { ...v, [fieldId]: { ...cur, selected } };
-    });
-    setErrors((e) => ({ ...e, [fieldId]: "" }));
+/**
+ * Renders the agent's question / approval form with OpenUI.
+ *
+ * Clarifications are asked one question at a time: Next (or Skip) moves to the
+ * following question, and the agent receives all the answers together after
+ * the last one, as the fal Agent SDK expects a single answer per request.
+ */
+export default function SchemaForm({ form, disabled, onSubmit }: Props) {
+  const total = form.fields.length;
+  const [step, setStep] = useState(0);
+  const [values, setValues] = useState<UIValues>(() => initialValues(form));
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
+  const [errors, setErrors] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const field = form.fields[step];
+  const isLast = step >= total - 1;
+
+  // The form shown right now: the current question only, or the whole approval.
+  const view = useMemo<UIForm>(() => {
+    if (!field) return form;
+    const progress = total > 1 ? `Question ${step + 1} of ${total}` : "";
+    return {
+      ...form,
+      description: [progress, form.description].filter(Boolean).join(" · ") || undefined,
+      fields: [field],
+      actions: [
+        ...(step > 0 ? [BACK] : []),
+        SKIP,
+        { id: isLast ? "submit" : "next", label: isLast ? "Continue" : "Next", variant: "primary" },
+      ],
+    };
+  }, [form, field, step, total, isLast]);
+
+  const program = useMemo(() => toOpenUILang(view), [view]);
+  // Pre-fill the question with its earlier answer when the user comes back to it.
+  const initialState = useMemo(() => formStateFromValues(view, values), [view, values]);
+
+  async function submit(all: UIValues, actionId: string, skips: ReadonlySet<string>) {
+    setBusy(true);
+    try {
+      await onSubmit(all, actionId, skips);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function act(actionId: string, skipValidation?: boolean) {
-    if (!skipValidation) {
-      const errs = validate(form, values);
-      setErrors(errs);
-      if (Object.values(errs).some(Boolean)) return;
+  async function handleAction(event: ActionEvent) {
+    if (disabled || busy || event.type !== "continue_conversation") return;
+    const ctx = event.params.context as { action?: unknown } | undefined;
+    const action = view.actions.find((a) => a.id === ctx?.action);
+    if (!action) return;
+    setErrors([]);
+
+    // Approval: a single decision, no questions.
+    if (!field) return submit(values, action.id, skipped);
+
+    if (action.id === "back") {
+      setStep((s) => Math.max(0, s - 1));
+      return;
     }
-    setBusy(actionId);
-    try {
-      await onSubmit(values, actionId);
-    } finally {
-      setBusy(null);
+
+    const nextSkipped = new Set(skipped);
+    let nextValues = values;
+    if (action.id === "skip") {
+      nextSkipped.add(field.id);
+      nextValues = { ...values, [field.id]: { selected: [], text: "" } };
+    } else {
+      const answer = valuesFromFormState(view, event.formState);
+      const errs = validate(view, answer);
+      if (errs[field.id]) {
+        setErrors([errs[field.id]]);
+        return;
+      }
+      nextSkipped.delete(field.id);
+      nextValues = { ...values, ...answer };
     }
+    setValues(nextValues);
+    setSkipped(nextSkipped);
+
+    if (isLast) await submit(nextValues, "submit", nextSkipped);
+    else setStep((s) => s + 1);
   }
 
   return (
-    <div className={`ui-form ui-form-${form.kind}`}>
-      <div className="ui-form-head">
-        <span className="ui-form-icon">{form.kind === "approval" ? "🛡️" : "❓"}</span>
-        <div>
-          <div className="ui-form-title">{form.title}</div>
-          {form.description && <div className="muted small">{form.description}</div>}
-          {form.expiresAt && <div className="muted small">Expires {new Date(form.expiresAt).toLocaleString()}</div>}
+    <div className={`ui-form ui-form-${form.kind}`} aria-busy={busy}>
+      {total > 1 && (
+        <div className="ui-steps" aria-hidden="true">
+          {form.fields.map((f, i) => (
+            <span key={f.id} className={`ui-step ${i < step ? "done" : ""} ${i === step ? "on" : ""} ${skipped.has(f.id) ? "skipped" : ""}`} />
+          ))}
         </div>
-      </div>
-
-      {form.fields.map((f) => {
-        const v = values[f.id] ?? { selected: [], text: "" };
-        return (
-          <fieldset key={f.id} className="ui-field" disabled={disabled || !!busy}>
-            <legend>
-              {f.label}
-              {f.multiple && <span className="muted small"> · choose any</span>}
-            </legend>
-            {f.options.length > 0 && (
-              <div className="ui-options" role={f.multiple ? "group" : "radiogroup"}>
-                {f.options.map((o) => {
-                  const on = v.selected.includes(o.value);
-                  return (
-                    <button
-                      type="button"
-                      key={o.value}
-                      role={f.multiple ? "checkbox" : "radio"}
-                      aria-checked={on}
-                      className={`ui-option ${on ? "on" : ""}`}
-                      onClick={() => toggle(f.id, o.value, f.multiple)}
-                      title={o.description}
-                    >
-                      <span className="ui-check">{on ? (f.multiple ? "☑" : "◉") : f.multiple ? "☐" : "○"}</span>
-                      <span>
-                        {o.label}
-                        {o.description && <span className="ui-option-desc">{o.description}</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {f.allowText && (
-              <input
-                className="ui-text"
-                placeholder={f.textPlaceholder}
-                value={v.text}
-                maxLength={2000}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  setValues((s) => ({ ...s, [f.id]: { ...(s[f.id] ?? { selected: [] }), text } }));
-                  setErrors((er) => ({ ...er, [f.id]: "" }));
-                }}
-              />
-            )}
-            {errors[f.id] && <div className="error small">{errors[f.id]}</div>}
-          </fieldset>
-        );
-      })}
-
-      <div className="ui-actions">
-        {form.actions.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className={a.variant}
-            disabled={disabled || !!busy}
-            onClick={() => act(a.id, a.skipValidation)}
-          >
-            {busy === a.id ? "Sending…" : a.label}
-          </button>
-        ))}
-      </div>
+      )}
+      {/* key: a fresh OpenUI form per question, so answers never carry over. */}
+      <Renderer
+        key={field ? step : "approval"}
+        response={program}
+        library={openuiLibrary}
+        initialState={initialState}
+        isStreaming={disabled || busy}
+        onAction={handleAction}
+      />
+      {errors.map((e) => (
+        <div key={e} className="error small">
+          {e}
+        </div>
+      ))}
+      {busy && <div className="muted small">Sending…</div>}
     </div>
   );
 }

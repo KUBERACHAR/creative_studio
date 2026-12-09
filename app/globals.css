@@ -155,7 +155,7 @@ label.row input { width: auto; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
 .lightbox img { max-width: 94vw; max-height: 94vh; }
 
-/* ---------- OpenUI-style forms ---------- */
+/* ---------- agent forms (OpenUI renders the contents) ---------- */
 .ui-form { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0; }
 .ui-form-approval { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
 .ui-form-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
@@ -169,6 +169,11 @@ label.row input { width: auto; }
 .ui-check { color: var(--accent); }
 .ui-option-desc { display: block; font-size: 12px; color: var(--muted); }
 .ui-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.ui-steps { display: flex; gap: 4px; margin-bottom: 10px; }
+.ui-step { flex: 1; height: 3px; border-radius: 3px; background: var(--border); transition: background .2s; }
+.ui-step.done { background: var(--g1); }
+.ui-step.on { background: var(--grad); }
+.ui-step.done.skipped { background: var(--muted); opacity: .5; }
 .input-done { margin: 6px 0; }
 
 /* ---------- composer ---------- */
@@ -176,6 +181,9 @@ label.row input { width: auto; }
 .composer.drag { border-color: var(--accent); border-style: dashed; }
 .composer textarea { border: none; background: none; resize: none; padding: 6px 4px; min-height: 28px; max-height: 240px; outline: none; }
 .composer-bar { display: flex; align-items: center; gap: 6px; }
+.upload-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; }
+.upload-btn svg { flex: none; }
+.upload-btn:hover:not(:disabled) { border-color: var(--g1); color: var(--accent-2); }
 .attachments { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 99px; padding: 3px 6px 3px 4px; font-size: 12.5px; max-width: 260px; }
 .chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 50%; }

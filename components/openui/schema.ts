@@ -1,10 +1,13 @@
 /**
- * OpenUI-style declarative form schema.
+ * Declarative form schema for the agent's questions and approvals, rendered
+ * with OpenUI (https://www.openui.com/).
  *
  * The agent never ships UI code; it emits structured `fal.input_request` items.
- * We translate those into this small, renderer-agnostic schema (fields +
- * actions), render it with <SchemaForm/>, and translate the submitted values
- * back into the exact `AgentAnswer` shape the fal Agent SDK expects.
+ * We translate those into this small schema (fields + actions), compile it to
+ * OpenUI Lang with `toOpenUILang()`, render that with OpenUI's <Renderer/> (see
+ * <SchemaForm/>), read the submitted OpenUI form state back with
+ * `valuesFromFormState()`, and convert it into the exact `AgentAnswer` shape
+ * the fal Agent SDK expects.
  */
 import type { AgentAnswer, AgentInputRequest } from "@/lib/types";
 
@@ -96,13 +99,150 @@ export function validate(form: UIForm, values: UIValues): Record<string, string>
   return errors;
 }
 
-export function toAgentAnswer(form: UIForm, values: UIValues, actionId: string): AgentAnswer {
+/* ------------------------------------------------------------------ */
+/* OpenUI Lang compilation                                              */
+/* ------------------------------------------------------------------ */
+
+/** Name of the OpenUI Form; its fields are reported under this key. */
+export const OPENUI_FORM_NAME = "agent_input";
+
+// Field names inside the OpenUI form are index-based so arbitrary agent ids
+// (spaces, quotes, dots) can never break the program or collide.
+const choiceName = (i: number) => `q${i}`;
+const textName = (i: number) => `q${i}_text`;
+const checkName = (j: number) => `o${j}`;
+
+/** OpenUI Lang string literal (double-quoted, backslash-escaped). */
+const str = (s: string) => JSON.stringify(s);
+
+/**
+ * Compile a UIForm into an OpenUI Lang program for the built-in
+ * `openuiLibrary` (Card, Form, FormControl, RadioGroup, CheckBoxGroup, Input,
+ * Buttons, Button). Every button fires `@ToAssistant` with `{action: <id>}`
+ * as context, which <Renderer onAction> receives.
+ */
+export function toOpenUILang(form: UIForm): string {
+  const lines: string[] = [];
+  const controls: string[] = [];
+
+  const subtitle = [form.description, form.expiresAt ? `Expires ${new Date(form.expiresAt).toLocaleString()}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  lines.push(`header = CardHeader(${str(form.title)}${subtitle ? `, ${str(subtitle)}` : ""})`);
+
+  form.fields.forEach((f, i) => {
+    const hasOptions = f.options.length > 0;
+    if (hasOptions) {
+      const items = f.options.map((o, j) => {
+        const id = `q${i}o${j}`;
+        lines.push(
+          f.multiple
+            ? `${id} = CheckBoxItem(${str(o.label)}, ${str(o.description ?? "")}, ${str(checkName(j))})`
+            : `${id} = RadioItem(${str(o.label)}, ${str(o.description ?? "")}, ${str(o.value)})`,
+        );
+        return id;
+      });
+      // Required only when there is no free-text alternative; the
+      // "option OR text" rule is enforced by validate() on submit.
+      const rules = f.allowText ? "null" : "{required: true}";
+      const input = f.multiple
+        ? `CheckBoxGroup(${str(choiceName(i))}, [${items.join(", ")}], ${rules})`
+        : `RadioGroup(${str(choiceName(i))}, [${items.join(", ")}], null, ${rules})`;
+      const hint = f.multiple ? "Choose any that apply" : "Choose one";
+      lines.push(`c${i} = FormControl(${str(f.label)}, ${input}, ${str(hint)})`);
+      controls.push(`c${i}`);
+    }
+    if (f.allowText || !hasOptions) {
+      const rules = hasOptions ? "{maxLength: 2000}" : "{required: true, maxLength: 2000}";
+      const label = hasOptions ? "Your own answer (optional)" : f.label;
+      lines.push(
+        `t${i} = FormControl(${str(label)}, Input(${str(textName(i))}, ${str(f.textPlaceholder ?? "")}, "text", ${rules}))`,
+      );
+      controls.push(`t${i}`);
+    }
+  });
+
+  const buttons = form.actions.map((a, k) => {
+    // Primary buttons validate the OpenUI form before firing; secondary
+    // ones (e.g. Reject) don't — matching `skipValidation`.
+    const variant = a.variant === "primary" && !a.skipValidation ? "primary" : "secondary";
+    const type = a.variant === "danger" ? "destructive" : "normal";
+    lines.push(`b${k} = Button(${str(a.label)}, @ToAssistant(${str(a.label)}, {action: ${str(a.id)}}), ${str(variant)}, ${str(type)})`);
+    return `b${k}`;
+  });
+  lines.push(`btns = Buttons([${buttons.join(", ")}])`);
+  lines.push(`frm = Form(${str(OPENUI_FORM_NAME)}, btns, [${controls.join(", ")}])`);
+  lines.push(`card = Card([header, frm])`);
+
+  return [`root = Stack([card])`, ...lines].join("\n");
+}
+
+/** Unwrap OpenUI's `{ value, componentType }` field wrapper. */
+function fieldValue(v: unknown): unknown {
+  if (v && typeof v === "object" && !Array.isArray(v) && "value" in v) return (v as { value: unknown }).value;
+  return v;
+}
+
+/** Map OpenUI form state (from an action event) back into UIValues. */
+export function valuesFromFormState(form: UIForm, formState: Record<string, unknown> | undefined): UIValues {
+  const raw = formState?.[OPENUI_FORM_NAME];
+  const fields = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const values = initialValues(form);
+  form.fields.forEach((f, i) => {
+    const choice = fieldValue(fields[choiceName(i)]);
+    let selected: string[] = [];
+    if (f.multiple && choice && typeof choice === "object") {
+      const checked = choice as Record<string, boolean>;
+      selected = f.options.filter((_, j) => checked[checkName(j)]).map((o) => o.value);
+    } else if (typeof choice === "string" && f.options.some((o) => o.value === choice)) {
+      selected = [choice];
+    }
+    const text = fieldValue(fields[textName(i)]);
+    values[f.id] = { selected, text: typeof text === "string" ? text : "" };
+  });
+  return values;
+}
+
+/**
+ * Inverse of valuesFromFormState: OpenUI `initialState` that pre-fills the
+ * form with earlier answers (used when the user steps Back to a question).
+ */
+export function formStateFromValues(form: UIForm, values: UIValues): Record<string, unknown> {
+  const fields: Record<string, { value: unknown; componentType: string }> = {};
+  form.fields.forEach((f, i) => {
+    const v = values[f.id];
+    if (!v) return;
+    if (f.options.length && v.selected.length) {
+      fields[choiceName(i)] = f.multiple
+        ? {
+            componentType: "CheckBoxGroup",
+            value: Object.fromEntries(f.options.map((o, j) => [checkName(j), v.selected.includes(o.value)])),
+          }
+        : { componentType: "RadioGroup", value: v.selected[0] };
+    }
+    if (v.text) fields[textName(i)] = { componentType: "Input", value: v.text };
+  });
+  return { [OPENUI_FORM_NAME]: fields };
+}
+
+/** Sent as the text of a skipped question that accepts free text. */
+export const SKIPPED_TEXT = "(Skipped by the user — use your best judgment.)";
+
+export function toAgentAnswer(
+  form: UIForm,
+  values: UIValues,
+  actionId: string,
+  skipped: ReadonlySet<string> = new Set(),
+): AgentAnswer {
   if (form.kind === "approval") {
     return { kind: "approval", decision: actionId === "reject" ? "reject" : "approve" };
   }
   return {
     kind: "answers",
     answers: form.fields.map((f) => {
+      if (skipped.has(f.id)) {
+        return { question_id: f.id, selected_option_ids: [], ...(f.allowText ? { text: SKIPPED_TEXT } : {}) };
+      }
       const v = values[f.id] ?? { selected: [], text: "" };
       const text = f.allowText ? v.text.trim() : "";
       return {

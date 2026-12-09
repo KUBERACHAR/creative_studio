@@ -228,7 +228,7 @@ function InputRequest({ req, live, onAnswer }: { req: AgentInputRequest; live: b
     <SchemaForm
       form={form}
       disabled={!live}
-      onSubmit={(values, actionId) => onAnswer(toAgentAnswer(form, values, actionId))}
+      onSubmit={(values, actionId, skipped) => onAnswer(toAgentAnswer(form, values, actionId, skipped))}
     />
   );
 }
