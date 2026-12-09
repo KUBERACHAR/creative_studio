@@ -3,6 +3,7 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { guessMimeFromUrl, type Attachment } from "@/lib/types";
 import type { Skill } from "./types";
+import { ArrowUp, FileText, Film, Link2, Music, RotateCcw, Square, Star, Upload, X } from "lucide-react";
 
 export interface ComposerHandle {
   addAttachment: (a: Attachment) => void;
@@ -121,7 +122,7 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           {activeSkill && (
             <span className="chip skill-chip">
               {activeSkill.icon} {activeSkill.name}
-              <button onClick={onClearSkill} title="Remove skill">✕</button>
+              <button onClick={onClearSkill} title="Remove skill" aria-label="Remove skill"><X className="ico" aria-hidden /></button>
             </span>
           )}
           {items.map((it) => (
@@ -129,10 +130,10 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               {it.kind === "image" || (it.kind === "artifact" && it.mimeType?.startsWith("image/")) ? (
                 <img src={it.url} alt="" />
               ) : (
-                <span className="att-icon">{it.kind === "video" ? "🎞" : it.kind === "audio" ? "🎵" : it.kind === "artifact" ? "↺" : "📄"}</span>
+                <span className="att-icon">{it.kind === "video" ? <Film className="ico" aria-hidden /> : it.kind === "audio" ? <Music className="ico" aria-hidden /> : it.kind === "artifact" ? <RotateCcw className="ico" aria-hidden /> : <FileText className="ico" aria-hidden />}</span>
               )}
               <span className="ellipsis">{it.uploading ? "Uploading…" : it.error ? "Failed" : it.name ?? it.kind}</span>
-              <button onClick={() => setItems((s) => s.filter((x) => x.key !== it.key))} title="Remove">✕</button>
+              <button onClick={() => setItems((s) => s.filter((x) => x.key !== it.key))} title="Remove" aria-label="Remove"><X className="ico" aria-hidden /></button>
             </span>
           ))}
         </div>
@@ -198,14 +199,10 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           aria-label="Upload image, video or audio"
           onClick={() => fileRef.current?.click()}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 15V3" />
-            <path d="m7 8 5-5 5 5" />
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          </svg>
+          <Upload className="ico" aria-hidden />
           <span>Upload</span>
         </button>
-        <button className="icon-btn" title="Attach media by URL" onClick={() => setUrlMode((m) => !m)}>🔗</button>
+        <button className="icon-btn" title="Attach media by URL" aria-label="Attach media by URL" onClick={() => setUrlMode((m) => !m)}><Link2 className="ico" aria-hidden /></button>
         <input
           ref={fileRef}
           type="file"
@@ -221,13 +218,13 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         <span className="spacer" />
         {text.trim() && (
           <button className="link small" onClick={() => onSaveAsSkill(text)} title="Save this prompt as a reusable skill">
-            ☆ Save as skill
+            <Star className="ico" aria-hidden /> Save as skill
           </button>
         )}
         {busy ? (
-          <button className="danger" onClick={onStop}>■ Stop</button>
+          <button className="danger" onClick={onStop}><Square className="ico" aria-hidden /> Stop</button>
         ) : (
-          <button className="primary" disabled={!canSend} onClick={send}>Send ↵</button>
+          <button className="primary" disabled={!canSend} onClick={send}>Send <ArrowUp className="ico" aria-hidden /></button>
         )}
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { mediaTypeFromMime, type AgentArtifact, type Attachment } from "@/lib/types";
+import { Download, ExternalLink, FileText, Headphones, RotateCcw } from "lucide-react";
 
 interface Props {
   artifact: AgentArtifact;
@@ -50,7 +51,7 @@ export default function MediaCard({ artifact, localUrl, onReference }: Props) {
       {type === "video" && <video src={src} controls playsInline preload="metadata" onError={() => setBroken(true)} />}
       {type === "audio" && (
         <div className="audio-wrap">
-          <span className="audio-icon">🎧</span>
+          <span className="audio-icon"><Headphones className="ico" aria-hidden /></span>
           <audio src={src} controls preload="metadata" onError={() => setBroken(true)} />
         </div>
       )}
@@ -65,7 +66,7 @@ export default function MediaCard({ artifact, localUrl, onReference }: Props) {
       )}
       {type === "file" && (
         <a className="file-link" href={src} target="_blank" rel="noreferrer">
-          📄 {file.mime_type || "file"}
+          <FileText className="ico" aria-hidden /> {file.mime_type || "file"}
         </a>
       )}
 
@@ -74,11 +75,11 @@ export default function MediaCard({ artifact, localUrl, onReference }: Props) {
         {title && <span className="muted small ellipsis">{title}</span>}
         {expired && <span className="error small">URL expired</span>}
         <span className="spacer" />
-        <a className="icon-btn" href={src} target="_blank" rel="noreferrer" title="Open in new tab">↗</a>
-        <a className="icon-btn" href={downloadHref} download title="Download">⬇</a>
+        <a className="icon-btn" href={src} target="_blank" rel="noreferrer" title="Open in new tab" aria-label="Open in new tab"><ExternalLink className="ico" aria-hidden /></a>
+        <a className="icon-btn" href={downloadHref} download title="Download" aria-label="Download"><Download className="ico" aria-hidden /></a>
         {onReference && (type === "image" || type === "video" || type === "audio") && (
           <button className="icon-btn" onClick={reference} title="Use as reference in the next message">
-            ↺ Reuse
+            <RotateCcw className="ico" aria-hidden /> Reuse
           </button>
         )}
       </div>

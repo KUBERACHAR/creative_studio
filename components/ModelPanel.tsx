@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { GENERATION_TASKS, type ModelOverrides } from "@/lib/types";
 import type { ModelCatalog } from "./types";
+import { ShieldCheck, SlidersHorizontal } from "lucide-react";
 
 interface Props {
   value: ModelOverrides;
@@ -34,9 +35,9 @@ export default function ModelPanel({ value, onChange }: Props) {
   return (
     <div className="model-panel" ref={ref}>
       <button className={`chip-btn ${pinned ? "on" : ""}`} onClick={() => setOpen((o) => !o)} title="Choose models">
-        ⚙ Models{pinned ? ` · ${pinned} pinned` : " · Auto"}
+        <SlidersHorizontal className="ico" aria-hidden /> Models{pinned ? ` · ${pinned} pinned` : " · Auto"}
       </button>
-      {value.reviewBeforeGenerating && <span className="chip-btn on" title="Agent asks for approval before generating">🛡 Review</span>}
+      {value.reviewBeforeGenerating && <span className="chip-btn on" title="Agent asks for approval before generating"><ShieldCheck className="ico" aria-hidden /> Review</span>}
       {open && (
         <div className="popover">
           <div className="popover-title">Generation settings</div>

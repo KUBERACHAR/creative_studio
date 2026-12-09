@@ -4,6 +4,7 @@ import Markdown from "./Markdown";
 import MediaCard from "./MediaCard";
 import SchemaForm from "./openui/SchemaForm";
 import { formFromInputRequest, toAgentAnswer } from "./openui/schema";
+import { Check, ChevronDown, ChevronRight, CircleHelp, Lightbulb, ListChecks, ShieldCheck, Square, Wrench, X } from "lucide-react";
 import {
   isSettled,
   type AgentActivity,
@@ -141,13 +142,13 @@ function Activities({ items, live }: { items: AgentActivity[]; live: boolean }) 
   return (
     <div className="activities">
       <button className="link" onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"} {live && running ? `${latest?.label ?? "Thinking"}…` : `Reasoning & tool calls (${items.length})`}
+        {open ? <ChevronDown className="ico" aria-hidden /> : <ChevronRight className="ico" aria-hidden />} {live && running ? `${latest?.label ?? "Thinking"}…` : `Reasoning & tool calls (${items.length})`}
       </button>
       {(open || (live && running > 0)) && (
         <ul>
           {(open ? items : items.slice(-3)).map((a) => (
             <li key={a.id} className={a.status}>
-              <span className="act-icon">{a.kind === "tool" ? "🛠" : "💭"}</span>
+              <span className="act-icon">{a.kind === "tool" ? <Wrench className="ico" aria-hidden /> : <Lightbulb className="ico" aria-hidden />}</span>
               <span className="act-label">{a.label}</span>
               {a.kind === "tool" && a.name && <code className="small">{a.name}</code>}
               {a.duration_ms != null && <span className="muted small">{(a.duration_ms / 1000).toFixed(1)}s</span>}
@@ -165,7 +166,7 @@ function Block({ block }: { block: AgentBlock }) {
     const data = block.data as { title?: string; steps?: Array<{ id: string; label: string; detail?: string; endpoint_id?: string; requires_approval?: boolean }> };
     return (
       <div className="plan">
-        <div className="plan-title">🗺 {data.title ?? "Plan"}</div>
+        <div className="plan-title"><ListChecks className="ico" aria-hidden /> {data.title ?? "Plan"}</div>
         <ol>
           {(data.steps ?? []).map((st) => (
             <li key={st.id}>
@@ -191,7 +192,7 @@ function OperationCard({ op, artifacts }: { op: AgentOperation; artifacts: Map<s
   return (
     <div className={`op-card ${op.status}`}>
       <div className="op-head">
-        <span className="op-icon">{active ? <span className="spinner" /> : done ? "✓" : op.status === "failed" ? "✕" : "■"}</span>
+        <span className="op-icon">{active ? <span className="spinner" /> : done ? <Check className="ico" aria-hidden /> : op.status === "failed" ? <X className="ico" aria-hidden /> : <Square className="ico" aria-hidden />}</span>
         <span className="op-name">{op.name}</span>
         <span className="badge">{op.kind}</span>
         <span className="spacer" />
@@ -213,14 +214,14 @@ function InputRequest({ req, live, onAnswer }: { req: AgentInputRequest; live: b
   const form = useMemo(() => formFromInputRequest(req), [req]);
   if (req.status !== "pending") {
     const label: Record<string, string> = {
-      answered: req.kind === "approval" ? "✓ Approved" : "✓ Answered",
-      rejected: "✕ Rejected",
-      expired: "⌛ Expired",
+      answered: req.kind === "approval" ? "Approved" : "Answered",
+      rejected: "Rejected",
+      expired: "Expired",
       cancelled: "Cancelled",
     };
     return (
       <div className="input-done muted small">
-        {req.kind === "approval" ? "🛡️" : "❓"} {req.prompt} — <strong>{label[req.status] ?? req.status}</strong>
+        {req.kind === "approval" ? <ShieldCheck className="ico" aria-hidden /> : <CircleHelp className="ico" aria-hidden />} {req.prompt} — <strong>{label[req.status] ?? req.status}</strong>
       </div>
     );
   }

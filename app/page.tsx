@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import "./landing.css";
+import { ArrowRight, AudioLines, Box, Check, Clapperboard, Image as ImageIcon, Play } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 const MODALITIES = [
-  { icon: "🖼", title: "Images", body: "Product shots, posters, concept art. Edit with references, inpainting and style transfer." },
-  { icon: "🎬", title: "Video", body: "Text-to-video and image-to-video clips with cinematic camera moves, right in the thread." },
-  { icon: "🎧", title: "Audio", body: "Music loops, voice-over and sound effects with an inline player for every track." },
-  { icon: "🧊", title: "3D", body: "Turn an image or idea into a 3D model you can orbit and inspect without leaving chat." },
+  { icon: <ImageIcon aria-hidden />, title: "Images", body: "Product shots, posters, concept art. Edit with references, inpainting and style transfer." },
+  { icon: <Clapperboard aria-hidden />, title: "Video", body: "Text-to-video and image-to-video clips with cinematic camera moves, right in the thread." },
+  { icon: <AudioLines aria-hidden />, title: "Audio", body: "Music loops, voice-over and sound effects with an inline player for every track." },
+  { icon: <Box aria-hidden />, title: "3D", body: "Turn an image or idea into a 3D model you can orbit and inspect without leaving chat." },
 ];
 
 const STEPS = [
@@ -33,13 +34,6 @@ export default async function Landing() {
 
   return (
     <div className="lp">
-      <div className="lp-bg" aria-hidden>
-        <span className="blob b1" />
-        <span className="blob b2" />
-        <span className="blob b3" />
-        <span className="grid" />
-      </div>
-
       <header className="lp-nav">
         <Link href="/" className="lp-brand">
           <span className="lp-mark" aria-hidden />
@@ -70,30 +64,22 @@ export default async function Landing() {
             <h1>
               Describe it.
               <br />
-              <span className="grad">The agent creates it.</span>
+              <span className="lp-h1-sub">The agent creates it.</span>
             </h1>
             <p className="lp-lead">
               Images, video, music and 3D from a single conversation. The agent plans the work, asks when it needs to,
               and shows the finished media right in your chat.
             </p>
             <div className="lp-cta-row">
-              <Link href={primaryHref} className="lp-btn solid lg">{primaryLabel} →</Link>
+              <Link href={primaryHref} className="lp-btn solid lg">{primaryLabel} <ArrowRight className="ico" aria-hidden /></Link>
               <a href="#how" className="lp-btn ghost lg">See how it works</a>
             </div>
             <div className="lp-trust">
-              <span>🖼 Image</span><span>🎬 Video</span><span>🎧 Audio</span><span>🧊 3D</span>
+              <span><ImageIcon className="ico" aria-hidden /> Image</span><span><Clapperboard className="ico" aria-hidden /> Video</span><span><AudioLines className="ico" aria-hidden /> Audio</span><span><Box className="ico" aria-hidden /> 3D</span>
             </div>
           </div>
 
           <div className="lp-hero-art" aria-hidden>
-            <div className="orb o1" />
-            <div className="orb o2" />
-            <div className="ring" />
-            <div className="cube">
-              <span className="f front" /><span className="f back" /><span className="f right" />
-              <span className="f left" /><span className="f top" /><span className="f bottom" />
-            </div>
-
             <div className="lp-chat glass">
               <div className="lp-chat-row user">A neon ramen shop in the rain, then animate it</div>
               <div className="lp-chat-row agent">
@@ -111,7 +97,7 @@ export default async function Landing() {
                 <div className="lp-bar"><span /></div>
               </div>
               <div className="lp-thumb">
-                <span className="play">▶</span>
+                <span className="play"><Play aria-hidden /></span>
               </div>
             </div>
           </div>
@@ -124,8 +110,8 @@ export default async function Landing() {
             <h2>Everything you need to create, in one chat</h2>
           </div>
           <div className="lp-cards four">
-            {MODALITIES.map((m, i) => (
-              <article key={m.title} className={`lp-card glass tilt c${i}`}>
+            {MODALITIES.map((m) => (
+              <article key={m.title} className="lp-card glass">
                 <div className="lp-icon">{m.icon}</div>
                 <h3>{m.title}</h3>
                 <p>{m.body}</p>
@@ -161,12 +147,12 @@ export default async function Landing() {
                 Not a one-shot prompt box. Your creative partner plans, asks before spending, and keeps everything
                 organised so you can come back to it.
               </p>
-              <Link href={primaryHref} className="lp-btn solid">{primaryLabel} →</Link>
+              <Link href={primaryHref} className="lp-btn solid">{primaryLabel} <ArrowRight className="ico" aria-hidden /></Link>
             </div>
             <div className="lp-features">
               {FEATURES.map((f) => (
                 <div key={f.title} className="lp-feature glass">
-                  <span className="check">✦</span>
+                  <span className="check"><Check className="ico" aria-hidden /></span>
                   <div>
                     <h4>{f.title}</h4>
                     <p>{f.body}</p>
@@ -180,10 +166,9 @@ export default async function Landing() {
         {/* ---------- final CTA ---------- */}
         <section className="lp-section">
           <div className="lp-final">
-            <div className="orb o3" aria-hidden />
             <h2>Ready to make something amazing?</h2>
             <p className="lp-lead">Create a free account and send your first prompt in under a minute.</p>
-            <Link href={primaryHref} className="lp-btn light lg">{primaryLabel} →</Link>
+            <Link href={primaryHref} className="lp-btn light lg">{primaryLabel} <ArrowRight className="ico" aria-hidden /></Link>
           </div>
         </section>
       </main>

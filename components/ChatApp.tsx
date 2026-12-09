@@ -17,6 +17,7 @@ import {
   type ModelOverrides,
 } from "@/lib/types";
 import type { Skill, Usage } from "./types";
+import { FileText, Film, Menu, Music, Pencil, Play, Plus, Trash2 } from "lucide-react";
 
 interface Props {
   user: { id: string; name: string; email: string };
@@ -350,16 +351,11 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
   return (
     <div className={`app ${sidebarOpen ? "sidebar-open" : ""}`}>
-      <div className="app-bg" aria-hidden>
-        <span className="blob b1" />
-        <span className="blob b2" />
-        <span className="blob b3" />
-      </div>
       <aside className="sidebar">
         <a href="/" className="brand" title="Home">
           <span className="mark" aria-hidden /> Creative Studio
         </a>
-        <button className="primary block" onClick={() => loadConversation(null)}>＋ New chat</button>
+        <button className="primary block" onClick={() => loadConversation(null)}><Plus className="ico" aria-hidden /> New chat</button>
 
         <div className="section-title">History</div>
         <nav className="conv-list">
@@ -368,8 +364,8 @@ export default function ChatApp({ user, initialConversationId }: Props) {
             <div key={c.id} className={`conv ${c.id === activeId ? "active" : ""}`} onClick={() => loadConversation(c.id)}>
               <span className="ellipsis" title={c.title}>{c.title}</span>
               <span className="conv-actions" onClick={(e) => e.stopPropagation()}>
-                <button title="Rename" onClick={() => renameConversation(c)}>✎</button>
-                <button title="Delete" onClick={() => deleteConversation(c.id)}>🗑</button>
+                <button title="Rename" aria-label="Rename" onClick={() => renameConversation(c)}><Pencil className="ico" aria-hidden /></button>
+                <button title="Delete" aria-label="Delete" onClick={() => deleteConversation(c.id)}><Trash2 className="ico" aria-hidden /></button>
               </span>
             </div>
           ))}
@@ -377,7 +373,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
         <div className="section-title">
           Skills
-          <button className="link small" onClick={() => setEditing({})}>＋ New</button>
+          <button className="link small" onClick={() => setEditing({})}><Plus className="ico" aria-hidden /> New</button>
         </div>
         <div className="skills">
           {skills.map((s) => (
@@ -387,9 +383,9 @@ export default function ChatApp({ user, initialConversationId }: Props) {
                 <span className="ellipsis">{s.name}</span>
               </button>
               <span className="conv-actions">
-                <button title="Run now (one click)" onClick={() => send("", [], s.id)} disabled={busy}>▶</button>
-                <button title="Edit" onClick={() => setEditing(s)}>✎</button>
-                <button title="Delete" onClick={() => deleteSkill(s)}>🗑</button>
+                <button title="Run now (one click)" onClick={() => send("", [], s.id)} disabled={busy} aria-label="Run now"><Play className="ico" aria-hidden /></button>
+                <button title="Edit" aria-label="Edit" onClick={() => setEditing(s)}><Pencil className="ico" aria-hidden /></button>
+                <button title="Delete" aria-label="Delete" onClick={() => deleteSkill(s)}><Trash2 className="ico" aria-hidden /></button>
               </span>
             </div>
           ))}
@@ -411,7 +407,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
 
       <main className="main">
         <header className="topbar">
-          <button className="icon-btn mobile-only" onClick={() => setSidebarOpen((o) => !o)}>☰</button>
+          <button className="icon-btn mobile-only" onClick={() => setSidebarOpen((o) => !o)} aria-label="Toggle sidebar"><Menu className="ico" aria-hidden /></button>
           <div className="ellipsis">{conversations.find((c) => c.id === activeId)?.title ?? "New chat"}</div>
         </header>
 
@@ -428,9 +424,8 @@ export default function ChatApp({ user, initialConversationId }: Props) {
           {loading && <div className="muted center pad">Loading…</div>}
           {!loading && messages.length === 0 && (
             <div className="empty">
-              <div className="hero-orb" aria-hidden />
               <span className="eyebrow">AI creative studio</span>
-              <h1>What do you want to <span className="grad-text">create?</span></h1>
+              <h1>What do you want to create?</h1>
               <p className="muted">Images, video, music, voice and 3D — describe it and the agent will plan, ask, and generate.</p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s) => (
@@ -449,7 +444,7 @@ export default function ChatApp({ user, initialConversationId }: Props) {
                         a.kind === "image" || a.mimeType?.startsWith("image/") ? (
                           <img key={i} src={a.url} alt={a.name ?? ""} />
                         ) : (
-                          <span key={i} className="chip">{a.kind === "video" ? "🎞" : a.kind === "audio" ? "🎵" : "📄"} {a.name ?? a.kind}</span>
+                          <span key={i} className="chip">{a.kind === "video" ? <Film className="ico" aria-hidden /> : a.kind === "audio" ? <Music className="ico" aria-hidden /> : <FileText className="ico" aria-hidden />} {a.name ?? a.kind}</span>
                         ),
                       )}
                     </div>

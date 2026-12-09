@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
 
 export default function LoginForm({ initialMode = "login" }: { initialMode?: "login" | "signup" }) {
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
@@ -27,11 +28,6 @@ export default function LoginForm({ initialMode = "login" }: { initialMode?: "lo
 
   return (
     <main className="auth">
-      <div className="app-bg" aria-hidden>
-        <span className="blob b1" />
-        <span className="blob b2" />
-        <span className="blob b3" />
-      </div>
       <form className="auth-card" onSubmit={submit}>
         <div className="brand big">
           <span className="mark" aria-hidden /> Creative Studio
@@ -66,7 +62,7 @@ export default function LoginForm({ initialMode = "login" }: { initialMode?: "lo
         <button className="primary" disabled={busy}>
           {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
         </button>
-        <Link href="/" className="back-link small">← Back to home</Link>
+        <Link href="/" className="back-link small"><ArrowLeft className="ico" aria-hidden /> Back to home</Link>
       </form>
     </main>
   );
