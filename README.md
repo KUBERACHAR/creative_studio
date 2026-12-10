@@ -9,18 +9,25 @@ videos, audio and 3D models** right in the chat thread.
 See **`DEVELOPMENT_NOTES.txt`** for how the app is built, the database design, and where
 each kind of data is stored.
 
-## Features
+## Versions
 
-- Landing page at `/`, with sign-in at `/login` and the chat studio at `/studio` (sign-in required).
+### Version 1 (current)
 
 - Chat thread that streams the agent's reasoning and tool calls, replies, progress cards and media as they arrive.
-- Inline viewers: an image card (lightbox, download, reuse as a reference), a video player, an audio player, and a 3D viewer (`<model-viewer>`).
-- Multi-modal input: upload files (📎), drag and drop, paste images, or attach media by URL (🔗). Generated media can be reused as a reference (↺ Reuse) for image-to-image, image-to-video, style-reference and similar workflows.
+- Inline viewers: an image card (lightbox, download, reuse as a reference), a video player, an audio player.
+- Multi-modal input: upload files, drag and drop, paste images, or attach media by URL. Generated media can be reused as a reference for image-to-image, image-to-video, style-reference and similar workflows.
 - Human-in-the-loop: the agent's clarification questions and approval requests appear as forms rendered with [OpenUI](https://www.openui.com/). Your answers resume the same agent run.
 - Model selection: choose the agent's reasoning model and a preferred model for each task (image, video, music, speech, sound FX, 3D), or leave it on **Auto**. Optionally require approval before every generation.
 - Skills: reusable one-click prompt recipes with `{{input}}` placeholders and optional preferred models. Each new account gets four starter skills.
 - Accounts and history: email and password login, a per-user sidebar of past conversations (reopen, rename, delete), per-user spend and asset counts.
-- Durability: every snapshot is saved to SQLite, an in-flight run re-attaches after a page reload, and generated media is mirrored to local disk so it survives CDN URL expiry.
+- Durability: every snapshot is saved to SQLite, and generated media is mirrored to local disk so it survives CDN URL expiry.
+- Deployment: runs locally on SQLite and disk storage, or on Vercel with Turso and Vercel Blob.
+
+### Version 2 (upcoming)
+
+- **Video generation:** a dedicated video workflow for text-to-video and image-to-video, with controls for duration, aspect ratio and motion, plus clip previews and longer multi-shot videos.
+- **3D model generation:** text-to-3D and image-to-3D with export to common formats (GLB, OBJ), texture options, and an improved in-chat 3D viewer.
+- **Image extension:** outpainting to extend an image beyond its borders, change its aspect ratio, or fill in new surroundings that match the original style.
 
 ## Requirements
 
